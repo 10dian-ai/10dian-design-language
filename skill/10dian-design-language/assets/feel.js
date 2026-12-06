@@ -7,7 +7,11 @@ const media = query => typeof matchMedia === 'function' ? matchMedia(query) : { 
 const reduce = media('(prefers-reduced-motion: reduce)')
 const finePointer = media('(hover: hover) and (pointer: fine)')
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-const cssNumber = (name, fallback) => { const value = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)); return Number.isFinite(value) ? value : fallback }
+// A duration token in milliseconds. A build may rewrite `260ms` as `.26s`, so the unit is read, not assumed.
+const cssNumber = (name, fallback) => {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim(), value = parseFloat(raw)
+  return !Number.isFinite(value) ? fallback : /ms$/i.test(raw) ? value : /s$/i.test(raw) ? value * 1000 : value
+}
 
 /** Runtime settings. level: 'lite' | 'standard' | 'rich'. tilt: degrees a card leans towards the pointer (0 to 10). */
 export const feel = {
