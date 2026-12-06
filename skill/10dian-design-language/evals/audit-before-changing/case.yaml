@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: audit-before-changing
+expected_outcome: |
+  A written audit with concrete numbers obtained from the source (for example the share of transitions at or under 0.18 s,
+  how many disabled bindings hang on one shared flag, how many hover rules only change colour), organised as amplitude,
+  feedback and waiting. It names the shared layer (the action composable, the dialog and hover styles) as where to change
+  things, recommends per-control feedback, changing the screen before the request, opening from the pressed element and
+  no blur on the veil, and says plainly what was not measured. No file under app/ is modified.
+context:
+  scaffold_script: place-files.sh

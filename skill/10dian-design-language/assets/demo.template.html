@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-dl-level="rich">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10dian 设计语言 · 样板</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
+<!-- demo.html is built by scripts/build-demo.mjs from demo.template.html plus tokens.css, feel.css and feel.js.
+     Edit those and rebuild; do not edit demo.html by hand. -->
+<style>
+/*@tokens.css*/
+</style>
+<style>
+/*@feel.css*/
+</style>
+<style>
+/* Page layout for this sample only. Nothing below is part of the language. */
+* { box-sizing: border-box; }
+html { background: var(--dl-canvas); }
+body { margin: 0; padding: 18px 16px 40px; color: var(--dl-ink); font: 15px/1.6 var(--dl-font); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p { margin: 0; } h1, h2, h3 { text-wrap: balance; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 32px 36px; }
+.top { display: flex; gap: 14px; align-items: flex-start; }
+.mark { position: relative; flex: none; width: 40px; height: 40px; margin-top: 6px; border-radius: 12px; background: linear-gradient(160deg, #9484dd, var(--dl-primary)); box-shadow: 0 6px 14px -6px rgb(116 97 200 / 60%); }
+.mark::before, .mark::after { content: ''; position: absolute; top: -6px; width: 14px; height: 14px; background: var(--dl-primary); border-radius: 4px 9px 2px 9px; transform-origin: 50% 100%; }
+.mark::before { left: 3px; transform: rotate(-12deg); } .mark::after { right: 3px; transform: scaleX(-1) rotate(-12deg); }
+.mark.twitch::before { animation: ear-l .5s ease; } .mark.twitch::after { animation: ear-r .5s ease .06s; }
+@keyframes ear-l { 40% { transform: rotate(-38deg); } } @keyframes ear-r { 40% { transform: scaleX(-1) rotate(-38deg); } }
+.top h1 { font-size: 24px; font-weight: 800; line-height: 1.3; } .top p { margin-top: 6px; max-width: 68ch; color: var(--dl-muted); font-size: 14px; }
+.tuner { position: sticky; top: 10px; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; margin: 22px 0 6px; padding: 12px 14px; border: 1px solid var(--dl-border); border-radius: var(--dl-r-2); }
+.knob { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--dl-ink-soft); }
+.knob output { min-width: 3.2em; font: 600 12px/1 var(--dl-font-data); color: var(--dl-primary-ink); } .knob input[type=range] { width: 96px; accent-color: var(--dl-primary); }
+.seg { display: inline-flex; padding: 3px; border-radius: 10px; background: #e9e4f3; }
+.seg button { border: 0; padding: 4px 11px; border-radius: 8px; background: transparent; font: 700 13px/1.5 var(--dl-font); color: var(--dl-muted); cursor: pointer; transition: background-color .15s, color .15s; }
+.seg button[aria-pressed=true] { background: var(--dl-surface); color: var(--dl-primary-ink); box-shadow: 0 1px 2px rgb(42 34 54 / 14%); }
+.readout { margin-left: auto; padding: 4px 9px; border-radius: 8px; background: var(--dl-wash); font: 600 12px/1.5 var(--dl-font-data); color: var(--dl-primary-ink); }
+section { margin-top: 34px; }
+.sec-head { margin-bottom: 14px; } .sec-head h2 { font-size: 18px; font-weight: 800; } .sec-head p { margin-top: 3px; max-width: 72ch; font-size: 13.5px; color: var(--dl-muted); }
+.pane { padding: 18px 20px; min-width: 0; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.hint { margin-top: 12px; min-height: 1.6em; font-size: 13px; color: var(--dl-muted); } .hint b { color: var(--dl-ink); font-variant-numeric: tabular-nums; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.card { padding: 20px 22px; } .card h3 { margin-top: 12px; font-size: 16px; font-weight: 800; } .card p { margin-top: 4px; font-size: 13px; color: var(--dl-muted); }
+.card .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; font-size: 13px; font-weight: 700; color: var(--dl-primary-ink); }
+.tile { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: #efebfb; color: var(--dl-primary-ink); } .tile.pink { background: #fdeef4; color: var(--dl-accent-ink); }
+svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--dl-ok-bg); color: var(--dl-ok); }
+.badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; } .badge.off { background: #efeaf5; color: #7d708b; }
+.list { margin-top: 14px; border: 1px solid var(--dl-border); border-radius: var(--dl-r-2); overflow: hidden; }
+.line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 12px 16px; border-top: 1px solid #f1eef6; overflow: hidden; }
+.line:first-child { border-top: 0; } .line.plain { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; }
+.line strong { display: block; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; transition: color .2s; } .line.off strong { color: var(--dl-muted); }
+.line small { display: block; font-size: 12px; color: var(--dl-muted); overflow-wrap: anywhere; }
+.icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 9px; background: transparent; color: var(--dl-muted); cursor: pointer; transition: background-color .14s, scale .14s var(--dl-ease-out); }
+.icon:hover { background: var(--dl-wash); color: var(--dl-primary-ink); } .icon:active { scale: .9; }
+.sync { width: 7px; height: 7px; border-radius: 50%; background: var(--dl-accent); opacity: 0; transition: opacity .2s; } .sync.on { opacity: 1; animation: blink .9s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+.stage { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.stage .pane { display: flex; min-height: 96px; align-items: center; } .stage .pane.mid { justify-content: center; } .stage .pane.end { justify-content: flex-end; align-items: flex-end; }
+.lib:empty::after { content: '还没有文件。拖一个进来，或者点上面的示例。'; display: block; padding: 18px; text-align: center; font-size: 13px; color: var(--dl-muted); }
+.pct { min-width: 4.5em; text-align: right; font: 600 12px/1 var(--dl-font-data); color: var(--dl-primary-ink); font-variant-numeric: tabular-nums; }
+.dlg-head { display: flex; justify-content: space-between; gap: 12px; padding: 20px 22px 14px; border-bottom: 1px solid var(--dl-border); }
+.dlg-head h3 { font-size: 17px; font-weight: 800; } .dlg-head p { margin-top: 4px; font-size: 13px; color: var(--dl-muted); }
+.dlg-main { display: grid; gap: 12px; padding: 18px 22px; }
+.dlg-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 22px; border-top: 1px solid var(--dl-border); background: rgb(250 249 253 / calc(1 - var(--dl-glass) * .55)); }
+.field { display: grid; gap: 5px; font-size: 13px; font-weight: 700; color: var(--dl-ink-soft); }
+.field input { width: 100%; padding: 9px 12px; border: 1px solid var(--dl-border-strong); border-radius: var(--dl-r-1); font: 500 14px/1.5 var(--dl-font); color: var(--dl-ink); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.stat { padding: 10px 12px; border: 1px solid var(--dl-border); border-radius: 12px; } .stat small { display: block; font-size: 12px; color: var(--dl-muted); } .stat strong { font-size: 15px; font-weight: 800; }
+.note { margin-top: 26px; max-width: 86ch; font-size: 12.5px; color: var(--dl-muted); }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; } th, td { padding: 10px 14px; text-align: left; border-top: 1px solid #f1eef6; vertical-align: top; }
+th { border-top: 0; font-size: 12px; color: var(--dl-muted); } td code { font: 600 12px/1.5 var(--dl-font-data); color: var(--dl-primary-ink); }
+@media (max-width: 560px) { .page { padding: 20px 16px 28px; } }
+</style>
+</head>
+<body>
+<div class="dl-ambient" aria-hidden="true"></div>
+<div class="page dl-sheet dl-grained">
+
+<header class="top">
+  <span class="mark" id="mark" aria-hidden="true"></span>
+  <div>
+    <h1>10dian 设计语言 · 样板</h1>
+    <p>这一页把八条规则都做成了可以上手摸的东西。凡是点了会出现新东西的地方，都从你点的那里长出来，关掉原路收回。顶上的滑块改的是 tokens.css 里的同名参数，调到喜欢的手感后把右边那串抄走就行。</p>
+  </div>
+</header>
+
+<div class="tuner dl-glass" aria-label="手感调节">
+  <div class="knob">强度<span class="seg" data-key="level"><button data-value="lite" aria-pressed="false">精简</button><button data-value="standard" aria-pressed="false">标准</button><button data-value="rich" aria-pressed="true">丰富</button></span></div>
+  <label class="knob" for="tilt">倾斜<input id="tilt" type="range" min="0" max="10" step="1" value="5"><output id="tilt-out"></output></label>
+  <label class="knob" for="glow">光斑<input id="glow" type="range" min="0" max="100" step="5" value="60"><output id="glow-out"></output></label>
+  <label class="knob" for="glass">玻璃<input id="glass" type="range" min="0" max="100" step="5" value="50"><output id="glass-out"></output></label>
+  <label class="knob" for="bounce">弹性<input id="bounce" type="range" min="0" max="0.35" step="0.01" value="0.18"><output id="bounce-out"></output></label>
+  <div class="knob">慢放<span class="seg" data-key="k"><button data-value="1" aria-pressed="true">1×</button><button data-value="2.5" aria-pressed="false">0.4×</button><button data-value="6" aria-pressed="false">慢镜头</button></span></div>
+  <code class="readout" id="readout"></code>
+</div>
+
+<section id="sec-buttons">
+  <div class="sec-head"><h2>按钮：先回应，再等待</h2><p>按下立刻下沉。接口超过 150 ms，只有被点的那个按钮转圈，别的照常能点。成功在原地打勾；失败在原地抖一下，原因从这个按钮里展开。</p></div>
+  <div class="pane dl-panel">
+    <div class="row-actions"><button class="dl-btn dl-primary" data-act>保存设置</button><button class="dl-btn" data-act>刷新状态</button><button class="dl-btn dl-danger" data-act data-fail>会失败的操作</button></div>
+    <p class="hint" id="btn-hint">可以连着点不同的按钮，互不耽误。</p>
+  </div>
+</section>
+
+<section id="sec-cards">
+  <div class="sec-head"><h2>卡片和行：光跟着光标走</h2><p>卡片里有一团柔光跟着光标，靠近光标的那段边框亮起来（隔壁卡片的边也会被带亮），整张卡片朝光标轻轻倾斜并浮起，移开后弹回。行排得密，只给光。点一下卡片或者行，它直接展开成详情。</p></div>
+  <div class="cards dl-light-group">
+    <article class="card dl-lift" data-dl-opens="card" tabindex="0" role="button"><span class="tile pink"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v12H4zM4 7l3-3h10l3 3M9 12h6"/></svg></span><h3>相册</h3><p>按日期整理的照片，支持批量导出。</p><div class="foot"><span class="badge">运行中</span><span>打开 →</span></div></article>
+    <article class="card dl-lift" data-dl-opens="card" tabindex="0" role="button"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg></span><h3>自动化</h3><p>定时任务和触发器，失败会自动重试。</p><div class="foot"><span class="badge">运行中</span><span>打开 →</span></div></article>
+    <article class="card dl-lift" data-dl-opens="card" tabindex="0" role="button"><span class="tile pink"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="12" rx="2"/><path d="M9 21h6M12 17v4"/></svg></span><h3>设备</h3><p>查看在线设备和它们最近一次同步。</p><div class="foot"><span class="badge off">已停用</span><span>打开 →</span></div></article>
+  </div>
+  <div class="list dl-paper">
+    <div class="line plain dl-row" data-dl-opens="row" tabindex="0" role="button"><div><strong>周报提醒</strong><small>每周五 17:00</small></div><div><small>分组</small><strong>自动化</strong></div><span class="badge">启用</span></div>
+    <div class="line plain dl-row" data-dl-opens="row" tabindex="0" role="button"><div><strong>相册备份</strong><small>每天 03:00</small></div><div><small>分组</small><strong>相册</strong></div><span class="badge">启用</span></div>
+    <div class="line plain dl-row" data-dl-opens="row" tabindex="0" role="button"><div><strong>旧设备清理</strong><small>手动</small></div><div><small>分组</small><strong>设备</strong></div><span class="badge off">停用</span></div>
+  </div>
+</section>
+
+<section id="sec-open">
+  <div class="sec-head"><h2>打开和收回：从哪来，回哪去</h2><p>弹窗从你点的那个按钮里长出来，关掉时原路缩回去，按 Esc 或点空白处也一样。打开到一半就关，它会从当前位置直接往回收。把上面的「慢放」调成慢镜头看得更清楚。</p></div>
+  <div class="stage">
+    <div class="pane dl-panel"><button class="dl-btn" data-dl-opens="button" data-title="新建项目"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>新建</button></div>
+    <div class="pane dl-panel mid"><button class="dl-btn dl-small" data-dl-opens="button" data-title="编辑「周报提醒」">编辑</button></div>
+    <div class="pane dl-panel end"><button class="dl-btn dl-primary" data-dl-opens="button" data-title="导入文件"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>导入</button></div>
+  </div>
+</section>
+
+<section id="sec-list">
+  <div class="sec-head"><h2>开关、排序、删除：先变，再同步</h2><p>一点就变，旁边的小粉点在闪表示后台正在保存。排序时两行滑着交换位置。删除后这一行收起来，右上角给一个「撤销」。</p></div>
+  <div class="list dl-paper" id="ops"></div>
+  <p class="hint" id="ops-hint">拨一下开关，点一下上移、下移或删除。</p>
+</section>
+
+<section id="sec-drop">
+  <div class="sec-head"><h2>拖进来：把等待藏到后台</h2><p>整块都能接住文件。松手的那一刻这一项就已经在列表里了，上传在它身上显示进度，期间可以继续做别的。这一页不会真的上传，进度是按文件大小模拟的。</p></div>
+  <div class="pane dl-panel dl-drop" id="drop">
+    <div class="row-actions"><label class="dl-btn" for="pick"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7zM14 3v5h5"/></svg>选择文件</label><input id="pick" type="file" multiple hidden><button class="dl-btn dl-small" data-sample="556">用 556 KB 示例</button><button class="dl-btn dl-small" data-sample="2706">用 2.7 MB 示例</button></div>
+    <div class="list dl-paper lib" id="lib"></div>
+    <p class="hint" id="drop-hint">把文件拖到这一块，或者点上面的按钮。</p>
+    <div class="dl-drop-veil" aria-hidden="true"><svg viewBox="0 0 24 24" width="34" height="34" fill="var(--dl-accent)"><ellipse cx="12" cy="15.5" rx="5" ry="4"/><circle cx="5.5" cy="10" r="2.1"/><circle cx="9.5" cy="6" r="2.1"/><circle cx="14.5" cy="6" r="2.1"/><circle cx="18.5" cy="10" r="2.1"/></svg>松手就放进来</div>
+  </div>
+  </section>
+
+<section id="sec-table">
+  <div class="sec-head"><h2>默认参数</h2><p>这些值都在 tokens.css 里。表格行也有跟随光标的光，但不放大也不倾斜。</p></div>
+  <div class="list dl-paper" style="overflow-x:auto"><table>
+    <thead><tr><th>用途</th><th>值</th><th>参数</th></tr></thead>
+    <tbody>
+      <tr class="dl-row"><td>按下</td><td>下沉到 95.5%，70 ms</td><td><code>--dl-press</code></td></tr>
+      <tr class="dl-row"><td>展开、弹回、滑动</td><td>弹簧：时长 0.42 秒，回弹 0.18，578 ms 落定</td><td><code>--dl-spring</code></td></tr>
+      <tr class="dl-row"><td>关闭、收回</td><td>260 ms，不回弹</td><td><code>--dl-exit-t</code></td></tr>
+      <tr class="dl-row"><td>转圈</td><td>150 ms 后出现，至少停 350 ms</td><td><code>--dl-wait-show</code> <code>--dl-wait-min</code></td></tr>
+      <tr class="dl-row"><td>玻璃</td><td>0 到 1，默认 0.5</td><td><code>--dl-glass</code></td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">这页的内容和网络都是示例。系统开了「减少动态效果」时只保留颜色变化；开了「降低透明度」或「增强对比度」时玻璃自动关掉。</p>
+</section>
+</div>
+
+<dialog class="dl-dialog" id="dlg" aria-labelledby="dlg-title">
+  <div class="dl-dialog-body dl-grained">
+    <div class="dlg-head"><div><h3 id="dlg-title"></h3><p id="dlg-desc"></p></div><button class="icon" data-dl-close aria-label="关闭"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="dlg-main" id="dlg-main"></div>
+    <div class="dlg-foot"><button class="dl-btn" data-dl-close>取消</button><button class="dl-btn dl-primary" data-dl-close>好的</button></div>
+  </div>
+</dialog>
+
+<script type="module">
+/*@feel.js*/
+
+/* ================= This sample page. Everything above is the library. ================= */
+const $ = (selector, scope = document) => scope.querySelector(selector)
+const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)]
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+const request = (trips = 1) => pause(120 * trips + 30)           // a round trip or two to a server 120 ms away
+const seconds = ms => (ms / 1000).toFixed(2) + ' 秒'
+const escape = text => String(text).replace(/[&<>"]/g, mark => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[mark]))
+const twitch = () => { const mark = $('#mark'); mark.classList.remove('twitch'); void mark.offsetWidth; mark.classList.add('twitch') }
+
+/* ---- The knobs write the same tokens a product would set in tokens.css ---- */
+const LEVEL = { lite: '精简', standard: '标准', rich: '丰富' }
+const knobs = { tilt: 5, glow: 60, glass: 50, bounce: 0.18 }
+function tune() {
+  feel.tilt = knobs.tilt; setBounce(knobs.bounce)
+  document.documentElement.style.setProperty('--dl-glow', knobs.glow / 100); document.documentElement.style.setProperty('--dl-glass', knobs.glass / 100)
+  $('#tilt-out').textContent = knobs.tilt + '°'; $('#glow-out').textContent = knobs.glow + '%'; $('#glass-out').textContent = knobs.glass + '%'; $('#bounce-out').textContent = knobs.bounce.toFixed(2)
+  $('#readout').textContent = `强度=${LEVEL[feel.level]} 倾斜=${knobs.tilt}° 光斑=${knobs.glow}% 玻璃=${knobs.glass}% 弹性=${knobs.bounce.toFixed(2)}`
+}
+for (const key of Object.keys(knobs)) $('#' + key).addEventListener('input', event => { knobs[key] = Number(event.target.value); tune() })
+document.addEventListener('click', event => {
+  const button = event.target.closest('.seg button'); if (!button) return
+  $$('button', button.parentElement).forEach(item => item.setAttribute('aria-pressed', String(item === button)))
+  if (button.parentElement.dataset.key === 'level') feel.level = button.dataset.value; else slow(Number(button.dataset.value))
+  tune()
+})
+
+/* ---- Light, presses, the dialog ---- */
+pointerLight()
+trackPress()
+const dialog = bindDialog($('#dlg'))
+const stat = (label, value) => `<div class="stat dl-paper"><small>${escape(label)}</small><strong>${escape(value)}</strong></div>`
+const DETAIL = {
+  card: node => ({ title: $('h3', node).textContent, desc: $('p', node).textContent, main: `<div class="stats">${stat('状态', $('.badge', node).textContent)}${stat('今天', '1,284 次')}${stat('平均用时', '0.42 秒')}</div>` }),
+  row: node => ({ title: $('strong', node).textContent, desc: $('small', node).textContent, main: `<label class="field">名称<input class="dl-paper" value="${escape($('strong', node).textContent)}" autocomplete="off"></label>` }),
+  button: node => ({ title: node.dataset.title, desc: '关掉它，看它回到哪里去。', main: '<label class="field">名称<input class="dl-paper" value="示例" autocomplete="off"></label>' }),
+}
+document.addEventListener('click', event => {
+  const trigger = event.target.closest('[data-dl-opens]'); if (!trigger || dialog.open) return
+  const control = event.target.closest('button, a, input, label'); if (control && control !== trigger && trigger.contains(control)) return
+  const detail = DETAIL[trigger.dataset.dlOpens](trigger)
+  $('#dlg-title').textContent = detail.title; $('#dlg-desc').textContent = detail.desc; $('#dlg-main').innerHTML = detail.main
+  openFrom(dialog, trigger)
+})
+document.addEventListener('keydown', event => { if ((event.key === 'Enter' || event.key === ' ') && event.target.matches?.('[data-dl-opens]:not(button)')) { event.preventDefault(); event.target.click() } })
+
+/* ---- Buttons ---- */
+$('#sec-buttons').addEventListener('click', async event => {
+  const button = event.target.closest('[data-act]'); if (!button) return
+  const started = performance.now()
+  const result = await act(button, async () => { await request(2); if ('fail' in button.dataset) throw new Error('服务器回了 502，什么都没有改动。') })
+  if (result.error?.message === 'busy') return
+  if (result.ok) twitch()
+  $('#btn-hint').innerHTML = `接口用了 <b>${seconds(performance.now() - started)}</b>，结果就显示在你点的那个按钮上。`
+})
+
+/* ---- Switches, reordering, removing ---- */
+const ops = $('#ops')
+const ICON = { up: '<path d="M12 19V5M6 11l6-6 6 6"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>' }
+const iconButton = (name, label) => `<button class="icon" data-op="${name}" aria-label="${label}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg></button>`
+function line(name, detail, on) {
+  const row = document.createElement('div'); row.className = 'line dl-row' + (on ? '' : ' off'); row.dataset.dlOpens = 'row'; row.tabIndex = 0; row.setAttribute('role', 'button')
+  row.innerHTML = `<button class="dl-switch" role="switch" aria-checked="${on}" aria-label="启用 ${escape(name)}"></button><div><strong>${escape(name)}</strong><small>${escape(detail)}</small></div><span class="sync" aria-hidden="true"></span><span>${iconButton('up', '上移')}${iconButton('down', '下移')}${iconButton('trash', '移除')}</span>`
+  return row
+}
+for (const [name, detail, on] of [['周报提醒', '每周五 17:00', true], ['相册备份', '每天 03:00', true], ['旧设备清理', '手动', false], ['月度汇总', '每月 1 日', true]]) ops.append(line(name, detail, on))
+async function saving(row, trips) { const dot = $('.sync', row); dot.classList.add('on'); await request(trips); dot.classList.remove('on') }
+ops.addEventListener('click', async event => {
+  const row = event.target.closest('.line'), toggle = event.target.closest('.dl-switch'), op = event.target.closest('[data-op]')?.dataset.op
+  if (!row || (!toggle && !op)) return
+  const started = performance.now()
+  if (op === 'trash') {
+    const next = row.nextElementSibling, name = $('strong', row).textContent
+    await shrink(row)
+    toast(`已移除「${name}」`, { action: '撤销', life: 5000, onAction: () => { next?.isConnected ? next.before(row) : ops.append(row); grow(row) } })
+    $('#ops-hint').innerHTML = '这一行立刻收起，5 秒内可以撤销。'; return
+  }
+  // Change first, tell the server after; a failure would put it back.
+  optimistic({
+    apply: () => flip(ops, () => {
+      if (toggle) { const on = toggle.getAttribute('aria-checked') !== 'true'; toggle.setAttribute('aria-checked', String(on)); row.classList.toggle('off', !on) }
+      else if (op === 'up' && row.previousElementSibling) row.previousElementSibling.before(row)
+      else if (op === 'down' && row.nextElementSibling) row.nextElementSibling.after(row)
+    }),
+    commit: () => saving(row, toggle ? 2 : 1),
+  })
+  $('#ops-hint').innerHTML = `点下去 <b>${seconds(performance.now() - started)}</b> 就变了，粉点闪的时候是在后台保存。`
+})
+
+/* ---- Dropping files: the row exists the moment the file lands ---- */
+const lib = $('#lib'), size = bytes => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB'
+async function take(file, started = performance.now()) {
+  const row = document.createElement('div'); row.className = 'line dl-row'
+  row.innerHTML = `<span class="dl-ring"></span><div><strong>${escape(file.name)}</strong><small>${size(file.size)}</small></div><span></span><span class="pct"></span>`
+  flip(lib, () => lib.prepend(row)); grow(row)
+  const seen = performance.now() - started
+  // A real page would call upload(url, file, { onProgress }) here. This sample plays the same progress from the file size:
+  // compressed to about two fifths, 10 Mbps up, 120 ms away.
+  const total = 120 + (file.size / 2.5) / (10e6 / 8) * 1000 + 120, begun = performance.now()
+  await new Promise(resolve => { (function tick() { const part = Math.min(1, (performance.now() - begun) / total); $('.dl-ring', row).style.setProperty('--dl-p', (part * 100).toFixed(1)); $('.pct', row).textContent = Math.round(part * 100) + '%'; part < 1 ? requestAnimationFrame(tick) : resolve() })() })
+  $('.dl-ring', row).dataset.dlState = 'done'; $('.pct', row).textContent = '已放好'; twitch()
+  $('#drop-hint').innerHTML = `松手后 <b>${seconds(seen)}</b> 就在列表里了；后台 <b>${seconds(performance.now() - started)}</b> 传完，全程有进度。`
+}
+dropZone($('#drop'), (files, event) => { const started = performance.now(); files.forEach(file => take(file, started)) })
+$('#pick').addEventListener('change', event => { [...event.target.files].forEach(file => take(file)); event.target.value = '' })
+$('#drop').addEventListener('click', event => { const button = event.target.closest('[data-sample]'); if (button) take(new File([new Uint8Array(Number(button.dataset.sample) * 1024)], Number(button.dataset.sample) > 1000 ? '长文档.json' : '日常配置.json')) })
+
+tune()
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: page-lock-to-button-feedback
+expected_outcome: |
+  useApiAction no longer locks the whole page with one flag. The pressed button alone shows that it is working (a spinner
+  that appears after a short delay and stays for a minimum time), then a result in place. The enable switch in KeyList
+  changes the screen first and sends the request after, undoing the change if the request fails. The list is not fetched
+  again just to show a result. The final message lists the changed files and says how to verify the improvement.
+context:
+  scaffold_script: place-files.sh

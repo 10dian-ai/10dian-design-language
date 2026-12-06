@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-dl-level="rich">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10dian 设计语言 · 样板</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
+<!-- demo.html is built by scripts/build-demo.mjs from demo.template.html plus tokens.css, feel.css and feel.js.
+     Edit those and rebuild; do not edit demo.html by hand. -->
+<style>
+/* 10dian design language: tokens.
+   Everything the rest of the language reads is declared here, so a product changes its feel in one place.
+   The colours are the default skin (lilac paper, wisteria for actions, sakura for "this one"); replace them freely.
+   The motion, light and glass values are the language itself; change them only on purpose. */
+:root {
+  color-scheme: light;
+
+  /* ---- Skin ---- */
+  --dl-canvas: #eeecf4; --dl-sheet: #fcfbfe; --dl-surface: #ffffff; --dl-wash: #f4f1fb;
+  --dl-ink: #2a2236; --dl-ink-soft: #4a4158; --dl-muted-base: #766d86;
+  --dl-border: #e9e5f0; --dl-border-strong: #d8d1e4;
+  --dl-primary: #7461c8; --dl-primary-hover: #6450b9; --dl-primary-ink: #55429c;
+  --dl-accent: #ee86ac; --dl-accent-ink: #c14f7b;
+  --dl-ok: #277750; --dl-ok-bg: #e5f4ec; --dl-bad: #b0405f; --dl-bad-bg: #fcebf0;
+  --dl-r-1: 10px; --dl-r-2: 14px; --dl-r-3: 16px; --dl-r-4: 20px;
+  --dl-font: 'Nunito', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  --dl-font-data: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+
+  /* ---- Motion ---- */
+  --dl-k: 1;                                   /* stretches every duration; 2.5 or 6 to study a movement in slow motion */
+  --dl-ease-out: cubic-bezier(.22, 1, .36, 1); /* things arriving */
+  --dl-ease-exit: cubic-bezier(.4, 0, .2, 1);  /* things leaving and returning; never bounces */
+  /* Springs as (duration, bounce). The cubic-bezier lines are the fallback where linear() is missing. */
+  --dl-spring-snappy: cubic-bezier(.22, 1, .36, 1); --dl-spring-snappy-t: 442ms;
+  --dl-spring: cubic-bezier(.34, 1.36, .64, 1); --dl-spring-t: 578ms;
+  --dl-spring-bouncy: cubic-bezier(.34, 1.56, .64, 1); --dl-spring-bouncy-t: 820ms;
+  --dl-press: .955; --dl-press-t: 70ms;        /* a pressed control sinks to 95.5% within one or two frames */
+  --dl-hover-t: 180ms; --dl-enter-t: 320ms; --dl-exit-t: 260ms;
+  --dl-wait-show: 150ms; --dl-wait-min: 350ms; /* read by feel.js: when a spinner appears, how long it stays at least */
+
+  /* ---- Light that follows the pointer ---- */
+  --dl-glow: .6;                               /* 0 to 1 */
+  --dl-lift: 1.018;                            /* how much a card grows while the pointer is on it */
+
+  /* ---- Glass ---- 0 is opaque paper, 1 the most see-through. One number drives all three materials. */
+  --dl-glass: .5;
+  --dl-paper: var(--dl-surface);                                                   /* rows, tables, fields: always solid */
+  --dl-panel: rgb(255 255 255 / calc(1 - var(--dl-glass) * .42));                  /* cards: let the ambient light through, no blur */
+  --dl-float: rgb(255 255 255 / calc(1 - var(--dl-glass) * .34));                  /* dialogs, toasts, bars: this plus the blur below */
+  --dl-float-filter: blur(calc(var(--dl-glass) * 36px)) saturate(calc(1 + var(--dl-glass) * .9)) brightness(calc(1 + var(--dl-glass) * .3));
+  --dl-sheen: inset 0 1px 0 rgb(255 255 255 / calc(var(--dl-glass) * .95));        /* the lit top edge of a pane of glass */
+  --dl-veil: rgb(42 34 54 / 34%);                                                  /* behind a dialog: dim only, never a blur */
+  --dl-muted: var(--dl-muted-base);
+  --dl-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .13 0 0 0 0 .21 1.6 0 0 0 -.62'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Real springs where the browser can draw them. Values come from scripts/spring.mjs. */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    /* duration 0.3s, bounce 0: settles in 442 ms, no overshoot */
+    --dl-spring-snappy: linear(0, 0.044, 0.1424, 0.2612, 0.3811, 0.492, 0.5896, 0.6724, 0.7412, 0.7972, 0.8421, 0.8779, 0.906, 0.928, 0.945, 0.9582, 0.9683, 0.976, 0.9819, 0.9864, 0.9898, 0.9923, 0.9943, 0.9957, 0.9968, 0.9976, 0.9982, 0.9987, 1);
+    /* duration 0.42s, bounce 0.18: settles in 578 ms, overshoot 1.1% */
+    --dl-spring: linear(0, 0.0402, 0.1358, 0.2575, 0.3859, 0.5089, 0.6195, 0.7144, 0.7928, 0.8554, 0.9039, 0.9402, 0.9666, 0.9849, 0.9971, 1.0047, 1.0089, 1.0107, 1.0111, 1.0105, 1.0093, 1.0079, 1.0065, 1.0052, 1.004, 1.003, 1.0021, 1.0015, 1);
+    /* duration 0.5s, bounce 0.3: settles in 820 ms, overshoot 4.6%. Only for small accents: a tick, a mascot's ear. */
+    --dl-spring-bouncy: linear(0, 0.0568, 0.1895, 0.3535, 0.5192, 0.6685, 0.7924, 0.8881, 0.957, 1.0026, 1.0296, 1.0427, 1.046, 1.0432, 1.0369, 1.0294, 1.0218, 1.015, 1.0093, 1.005, 1.0019, 0.9998, 0.9986, 0.998, 0.9979, 0.998, 0.9983, 0.9987, 1);
+  }
+}
+
+/* Secondary text darkens a little as surfaces get more see-through, so it keeps its contrast on tinted glass. */
+@supports (color: color-mix(in srgb, red, blue)) {
+  :root { --dl-muted: color-mix(in srgb, var(--dl-muted-base), var(--dl-ink) calc(var(--dl-glass) * 22%)); }
+}
+
+/* ---- Three strengths. The attribute goes on <html>; feel.js reads it too. ----
+   lite:     colour and fades only (also what "reduce motion" gets)
+   standard: light, lift, open-and-return, list movement; no tilt, no overshoot
+   rich:     everything (the default) */
+:root[data-dl-level=standard] { --dl-spring: var(--dl-spring-snappy); --dl-spring-t: var(--dl-spring-snappy-t); --dl-spring-bouncy: var(--dl-spring-snappy); --dl-spring-bouncy-t: var(--dl-spring-snappy-t); }
+:root[data-dl-level=lite] { --dl-press: 1; --dl-lift: 1; --dl-glow: 0; }
+
+/* ---- What the person asked their system for wins over every setting above. ---- */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dl-press: 1; --dl-lift: 1; --dl-glow: 0; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { :root { --dl-glass: 0 !important; } }
+</style>
+<style>
+/* 10dian design language: the parts you can see. Needs tokens.css. Works on its own; feel.js adds what CSS cannot do
+   (the light's position, opening out of the pressed element, list movement, button states).
+   To put this on an existing product without touching its templates, add the product's own selectors next to the
+   .dl-* ones, e.g. `.dl-lift, .module-card { … }`. */
+
+[hidden] { display: none !important; }        /* a class that sets display must not bring a hidden element back */
+
+/* ============ Materials ============ */
+/* Ambient light: a few large soft washes fixed behind everything. Glass has nothing to show without it.
+   Use: <div class="dl-ambient" aria-hidden="true"></div> as the first child of <body>, and no background on <body>. */
+.dl-ambient { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: min(1, calc(var(--dl-glass) * 1.4));
+  background: radial-gradient(58vmax 58vmax at 6% -8%, rgb(116 97 200 / 26%), transparent 64%), radial-gradient(50vmax 50vmax at 106% 24%, rgb(238 134 172 / 24%), transparent 62%), radial-gradient(60vmax 60vmax at 58% 112%, rgb(110 160 232 / 18%), transparent 64%); }
+/* The sheet: the one large surface the page lives on. Translucent paper, no blur (the washes behind it are already soft). */
+.dl-sheet { position: relative; isolation: isolate; background: rgb(252 251 254 / calc(1 - var(--dl-glass) * .3)); border-radius: var(--dl-r-4); box-shadow: var(--dl-sheen), 0 1px 2px rgb(42 34 54 / 4%), 0 14px 34px -14px rgb(42 34 54 / 12%); }
+/* Frosting: a fine grain under the content. The element needs `position: relative; isolation: isolate`. */
+.dl-grained::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: var(--dl-grain); opacity: calc(var(--dl-glass) * .3); }
+/* Thick glass: cards and panels inside the sheet. Lets the light through; does not blur. */
+.dl-panel { background: var(--dl-panel); border: 1px solid var(--dl-border); border-radius: var(--dl-r-3); box-shadow: var(--dl-sheen); }
+/* Paper: rows, tables, fields. Always solid, whatever the glass is set to. */
+.dl-paper { background: var(--dl-paper); }
+/* Floating glass: bars, toasts, popovers, drop layers. The only material that blurs, and only its own area. */
+.dl-glass { background: var(--dl-float); -webkit-backdrop-filter: var(--dl-float-filter); backdrop-filter: var(--dl-float-filter); box-shadow: var(--dl-sheen), 0 16px 40px -12px rgb(42 34 54 / 24%); }
+
+/* ============ Buttons ============ */
+/* Press: sinks at once. Wait: only the pressed button shows it. Done or failed: shown where the press was. */
+.dl-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 7px 14px; border: 1px solid var(--dl-border-strong); border-radius: var(--dl-r-1); background: var(--dl-surface); color: var(--dl-ink-soft); font: 700 14px/1.3 var(--dl-font); white-space: nowrap; cursor: pointer; box-shadow: 0 1px 1px rgb(42 34 54 / 4%);
+  transition: transform calc(var(--dl-hover-t) * var(--dl-k)) var(--dl-ease-out), scale calc(var(--dl-hover-t) * var(--dl-k)) var(--dl-ease-out), box-shadow calc(200ms * var(--dl-k)) ease, background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease; }
+.dl-btn.dl-small { min-height: 30px; padding: 4px 11px; font-size: 13px; border-radius: 9px; }
+.dl-btn.dl-primary { border-color: var(--dl-primary-hover); color: #fff; background: linear-gradient(180deg, color-mix(in srgb, var(--dl-primary), #fff 12%), var(--dl-primary)); box-shadow: 0 1px 2px rgb(85 66 156 / 24%), 0 4px 12px -3px rgb(116 97 200 / 40%), inset 0 1px 0 rgb(255 255 255 / 16%); }
+.dl-btn.dl-danger { color: var(--dl-bad); }
+.dl-btn:disabled { opacity: .45; cursor: default; }
+.dl-btn:focus-visible { outline: 3px solid rgb(116 97 200 / 45%); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  :root:not([data-dl-level=lite]) .dl-btn:hover:not(:disabled):not([data-dl-state]) { transform: translateY(-1.5px); border-color: #c5bbdc; color: var(--dl-primary-ink); box-shadow: 0 8px 18px -8px rgb(116 97 200 / 45%); }
+  :root:not([data-dl-level=lite]) .dl-btn.dl-primary:hover:not(:disabled):not([data-dl-state]) { color: #fff; border-color: var(--dl-primary-hover); box-shadow: 0 2px 3px rgb(85 66 156 / 24%), 0 10px 22px -6px rgb(116 97 200 / 60%), inset 0 1px 0 rgb(255 255 255 / 22%); }
+  :root:not([data-dl-level=lite]) .dl-btn.dl-danger:hover:not(:disabled):not([data-dl-state]) { background: var(--dl-bad-bg); border-color: #ecbccb; color: var(--dl-bad); box-shadow: 0 8px 18px -8px rgb(176 64 95 / 40%); }
+}
+.dl-btn:active:not(:disabled) { scale: var(--dl-press); transform: none; transition-duration: var(--dl-press-t); box-shadow: 0 1px 1px rgb(42 34 54 / 8%); }
+/* The state is drawn by ::before, so no markup has to change: feel.js only sets data-dl-state on the button. */
+.dl-btn::before { content: ''; flex: none; box-sizing: border-box; width: 0; height: 14px; margin-right: -7px; opacity: 0; border: 0 solid currentColor; border-right-color: transparent; border-radius: 50%; transition: width calc(200ms * var(--dl-k)) var(--dl-ease-out), margin calc(200ms * var(--dl-k)) var(--dl-ease-out), opacity .15s; }
+.dl-btn[data-dl-state=pending], .dl-btn[data-dl-state=loading] { cursor: progress; }
+.dl-btn[data-dl-state=loading]::before { width: 14px; margin-right: 0; opacity: .9; border-width: 2px; animation: dl-spin .7s linear infinite; }
+.dl-btn[data-dl-state=done]::before { width: 16px; height: 16px; margin-right: 0; opacity: 1; border-radius: 0; background: currentColor; -webkit-mask: var(--dl-tick) center / contain no-repeat; mask: var(--dl-tick) center / contain no-repeat; animation: dl-pop calc(420ms * var(--dl-k)) var(--dl-spring-bouncy); }
+.dl-btn[data-dl-state=done] { border-color: #a9d8bf; background: var(--dl-ok-bg); color: var(--dl-ok); box-shadow: 0 0 0 4px rgb(39 119 80 / 10%); }
+.dl-btn[data-dl-state=error] { border-color: #ecbccb; background: var(--dl-bad-bg); color: var(--dl-bad); animation: dl-shake calc(380ms * var(--dl-k)) var(--dl-ease-out); }
+:root[data-dl-level=lite] .dl-btn[data-dl-state=error], :root[data-dl-level=lite] .dl-btn[data-dl-state=done]::before { animation: none; }
+:root { --dl-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
+@keyframes dl-spin { to { transform: rotate(1turn); } }
+@keyframes dl-pop { from { transform: scale(.3); opacity: 0; } }
+@keyframes dl-shake { 20% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
+
+/* ============ Light that follows the pointer ============ */
+/* feel.js writes --dl-mx / --dl-my (pointer position inside the element) and the flags; everything drawn is CSS.
+   Cards (.dl-lift): glow, lit edge, lift, tilt. Dense rows (.dl-row): glow only, because growing a row would press on its
+   neighbours. Cards inside one .dl-light-group light each other's edges. */
+.dl-lift { position: relative; isolation: isolate; background: var(--dl-panel); border: 1px solid var(--dl-border); border-radius: var(--dl-r-3); box-shadow: var(--dl-sheen), 0 12px 26px -20px rgb(85 66 156 / calc(var(--dl-glass) * .6));
+  transition: transform calc(var(--dl-spring-t) * var(--dl-k)) var(--dl-spring), scale calc(var(--dl-spring-t) * var(--dl-k)) var(--dl-spring), box-shadow calc(300ms * var(--dl-k)) ease, border-color .16s ease; }
+/* At rest a card has no transform at all, so its text is drawn exactly as it would be without any of this. */
+.dl-lift.dl-lit { scale: var(--dl-lift); z-index: 1; box-shadow: var(--dl-sheen), 0 22px 40px -22px rgb(85 66 156 / 45%), 0 4px 10px -6px rgb(42 34 54 / 12%); }
+.dl-lift.dl-tracking { transform: perspective(900px) rotateX(var(--dl-rx, 0deg)) rotateY(var(--dl-ry, 0deg)); transition: transform 90ms linear, scale calc(var(--dl-spring-t) * var(--dl-k)) var(--dl-spring), box-shadow calc(300ms * var(--dl-k)) ease, border-color .16s ease; }
+.dl-lift::before, .dl-lift::after { content: ''; position: absolute; border-radius: inherit; pointer-events: none; transition: opacity calc(350ms * var(--dl-k)) ease; }
+/* The glow sits between the card's own background and its content (z-index -1 inside the card's own stacking context). */
+.dl-lift::before { inset: 0; z-index: -1; opacity: var(--dl-on, 0); background: radial-gradient(130px circle at var(--dl-mx, 50%) var(--dl-my, 50%), rgb(255 255 255 / calc(var(--dl-glass) * var(--dl-glow) * 1.1)), transparent 68%), radial-gradient(240px circle at var(--dl-mx, 50%) var(--dl-my, 50%), rgb(238 134 172 / calc(var(--dl-glow) * .16)), rgb(116 97 200 / calc(var(--dl-glow) * .10)) 45%, transparent 70%); }
+.dl-lift::after { inset: -1px; padding: 1.5px; opacity: var(--dl-near, 0); background: radial-gradient(190px circle at var(--dl-mx, 50%) var(--dl-my, 50%), rgb(116 97 200 / calc(.25 + var(--dl-glow) * .75)), rgb(238 134 172 / calc(var(--dl-glow) * .55)) 40%, transparent 72%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.dl-row { position: relative; isolation: isolate; }
+.dl-row::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: var(--dl-on, 0); transition: opacity calc(280ms * var(--dl-k)) ease; background: radial-gradient(300px circle at var(--dl-mx, 50%) var(--dl-my, 50%), rgb(116 97 200 / calc(var(--dl-glow) * .13)), transparent 70%); }
+/* A table row cannot carry a pseudo-element, so its cells draw the light, fixed to the viewport so that it runs unbroken
+   across them. Only the row under the pointer gets it (.dl-on), which keeps scrolling a long table cheap. */
+tr.dl-row { position: static; isolation: auto; } tr.dl-row::before { content: none; }
+tr.dl-row.dl-on > td { background-image: radial-gradient(300px circle at var(--dl-vx, -999px) var(--dl-vy, -999px), rgb(116 97 200 / calc(var(--dl-glow) * .13)), transparent 70%); background-attachment: fixed; }
+:root[data-dl-level=lite] .dl-lift::before, :root[data-dl-level=lite] .dl-lift::after, :root[data-dl-level=lite] .dl-row::before { display: none; }
+@media (hover: hover) { :root[data-dl-level=lite] .dl-lift:hover { border-color: var(--dl-border-strong); } :root[data-dl-level=lite] .dl-row:hover { background: var(--dl-wash); } }
+/* Anything that opens something when pressed. */
+[data-dl-opens] { cursor: pointer; } [data-dl-opens]:focus-visible { outline: 3px solid rgb(116 97 200 / 45%); outline-offset: 2px; }
+/* While its dialog is open, the thing it came out of steps back: it has "become" the dialog. */
+[data-dl-opened] { opacity: .35; }
+
+/* ============ Dialog ============ */
+/* A native <dialog>. feel.js makes it grow out of what was pressed and go back there; this is how it looks at rest. */
+.dl-dialog { width: min(540px, calc(100vw - 30px)); max-height: calc(100dvh - 40px); padding: 0; overflow: hidden; color: var(--dl-ink); border: 1px solid rgb(215 207 224 / calc(1 - var(--dl-glass) * .35)); border-radius: 18px; background: var(--dl-float); -webkit-backdrop-filter: var(--dl-float-filter); backdrop-filter: var(--dl-float-filter); box-shadow: var(--dl-sheen), 0 30px 70px -20px rgb(42 34 54 / 45%), 0 6px 16px rgb(42 34 54 / 10%); }
+/* The veil only dims. Blurring the whole viewport behind a dialog is the most expensive effect there is, and the glass
+   of the dialog already frosts what is under it. */
+.dl-dialog::backdrop { background: var(--dl-veil); }
+.dl-dialog[open]::backdrop { animation: dl-veil-in calc(.32s * var(--dl-k)) ease-out; }
+.dl-dialog.dl-closing::backdrop { animation: dl-veil-out calc(var(--dl-exit-t) * var(--dl-k)) var(--dl-ease-exit) forwards; }
+@keyframes dl-veil-in { from { opacity: 0; } } @keyframes dl-veil-out { to { opacity: 0; } }
+.dl-dialog-body { position: relative; isolation: isolate; }
+
+/* ============ Switch ============ */
+/* The knob stretches while held and springs across on release. */
+.dl-switch { position: relative; flex: none; width: 40px; height: 24px; padding: 0; border: 0; border-radius: 999px; background: #d9d3e4; cursor: pointer; transition: background-color calc(220ms * var(--dl-k)) ease; }
+.dl-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(42 34 54 / 30%); transition: transform calc(var(--dl-spring-t) * var(--dl-k)) var(--dl-spring), width calc(160ms * var(--dl-k)) var(--dl-ease-out); }
+.dl-switch[aria-checked=true] { background: var(--dl-accent); } .dl-switch[aria-checked=true]::after { transform: translateX(16px); }
+:root:not([data-dl-level=lite]) .dl-switch:active::after { width: 22px; } :root:not([data-dl-level=lite]) .dl-switch[aria-checked=true]:active::after { transform: translateX(12px); }
+.dl-switch:focus-visible { outline: 3px solid rgb(116 97 200 / 45%); outline-offset: 2px; }
+
+/* ============ Notes: toasts and bubbles ============ */
+.dl-toasts { position: fixed; top: 16px; right: 16px; z-index: 50; display: grid; gap: 8px; justify-items: end; pointer-events: none; }
+.dl-toast { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--dl-border); border-radius: 12px; color: var(--dl-ink); font: 700 13.5px/1.5 var(--dl-font); pointer-events: auto; }
+.dl-toast button { border: 0; padding: 2px 8px; border-radius: 7px; background: var(--dl-wash); color: var(--dl-primary-ink); font: 800 13px/1.5 var(--dl-font); cursor: pointer; }
+/* A bubble opens out of the control it is about (an error next to the button that failed) and goes back into it. */
+.dl-bubble { position: fixed; z-index: 60; max-width: min(290px, calc(100vw - 16px)); padding: 10px 13px; border: 1px solid #ecbccb; border-radius: 13px; color: var(--dl-ink-soft); font: 500 13px/1.55 var(--dl-font); cursor: pointer; }
+.dl-bubble b { display: block; color: var(--dl-bad); }
+
+/* ============ Dropping files ============ */
+/* .dl-drop is the region; .dl-drop-veil the layer shown while files are over the page (feel.js adds .dl-over). */
+.dl-drop { position: relative; }
+.dl-drop-veil { position: absolute; inset: -6px; z-index: 2; display: grid; place-items: center; align-content: center; gap: 6px; border: 2px dashed var(--dl-primary); border-radius: 18px; background: rgb(244 241 251 / calc(.92 - var(--dl-glass) * .44)); -webkit-backdrop-filter: blur(calc(2px + var(--dl-glass) * 14px)); backdrop-filter: blur(calc(2px + var(--dl-glass) * 14px)); color: var(--dl-primary-ink); font: 800 15px/1.4 var(--dl-font); opacity: 0; visibility: hidden; transform: scale(.97); pointer-events: none; transition: opacity calc(180ms * var(--dl-k)) ease, transform calc(var(--dl-spring-t) * var(--dl-k)) var(--dl-spring), visibility 0s linear calc(180ms * var(--dl-k)); }
+.dl-drop.dl-over .dl-drop-veil { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+
+/* ============ Progress ring ============ */
+/* Set --dl-p from 0 to 100. For uploads and anything else with a known length. */
+.dl-ring { --dl-p: 0; position: relative; flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: conic-gradient(var(--dl-primary) calc(var(--dl-p) * 1%), #e9e4f3 0); }
+.dl-ring::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: var(--dl-surface); }
+.dl-ring[data-dl-state=done] { background: var(--dl-ok-bg); } .dl-ring[data-dl-state=done]::before { inset: 7px; border-radius: 0; background: var(--dl-ok); -webkit-mask: var(--dl-tick) center / contain no-repeat; mask: var(--dl-tick) center / contain no-repeat; animation: dl-pop calc(420ms * var(--dl-k)) var(--dl-spring-bouncy); }
+.dl-ring[data-dl-state=error] { background: var(--dl-bad-bg); } .dl-ring[data-dl-state=error]::before { display: none; }
+</style>
+<style>
+/* Page layout for this sample only. Nothing below is part of the language. */
+* { box-sizing: border-box; }
+html { background: var(--dl-canvas); }
+body { margin: 0; padding: 18px 16px 40px; color: var(--dl-ink); font: 15px/1.6 var(--dl-font); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p { margin: 0; } h1, h2, h3 { text-wrap: balance; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 32px 36px; }
+.top { display: flex; gap: 14px; align-items: flex-start; }
+.mark { position: relative; flex: none; width: 40px; height: 40px; margin-top: 6px; border-radius: 12px; background: linear-gradient(160deg, #9484dd, var(--dl-primary)); box-shadow: 0 6px 14px -6px rgb(116 97 200 / 60%); }
+.mark::before, .mark::after { content: ''; position: absolute; top: -6px; width: 14px; height: 14px; background: var(--dl-primary); border-radius: 4px 9px 2px 9px; transform-origin: 50% 100%; }
+.mark::before { left: 3px; transform: rotate(-12deg); } .mark::after { right: 3px; transform: scaleX(-1) rotate(-12deg); }
+.mark.twitch::before { animation: ear-l .5s ease; } .mark.twitch::after { animation: ear-r .5s ease .06s; }
+@keyframes ear-l { 40% { transform: rotate(-38deg); } } @keyframes ear-r { 40% { transform: scaleX(-1) rotate(-38deg); } }
+.top h1 { font-size: 24px; font-weight: 800; line-height: 1.3; } .top p { margin-top: 6px; max-width: 68ch; color: var(--dl-muted); font-size: 14px; }
+.tuner { position: sticky; top: 10px; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; margin: 22px 0 6px; padding: 12px 14px; border: 1px solid var(--dl-border); border-radius: var(--dl-r-2); }
+.knob { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--dl-ink-soft); }
+.knob output { min-width: 3.2em; font: 600 12px/1 var(--dl-font-data); color: var(--dl-primary-ink); } .knob input[type=range] { width: 96px; accent-color: var(--dl-primary); }
+.seg { display: inline-flex; padding: 3px; border-radius: 10px; background: #e9e4f3; }
+.seg button { border: 0; padding: 4px 11px; border-radius: 8px; background: transparent; font: 700 13px/1.5 var(--dl-font); color: var(--dl-muted); cursor: pointer; transition: background-color .15s, color .15s; }
+.seg button[aria-pressed=true] { background: var(--dl-surface); color: var(--dl-primary-ink); box-shadow: 0 1px 2px rgb(42 34 54 / 14%); }
+.readout { margin-left: auto; padding: 4px 9px; border-radius: 8px; background: var(--dl-wash); font: 600 12px/1.5 var(--dl-font-data); color: var(--dl-primary-ink); }
+section { margin-top: 34px; }
+.sec-head { margin-bottom: 14px; } .sec-head h2 { font-size: 18px; font-weight: 800; } .sec-head p { margin-top: 3px; max-width: 72ch; font-size: 13.5px; color: var(--dl-muted); }
+.pane { padding: 18px 20px; min-width: 0; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.hint { margin-top: 12px; min-height: 1.6em; font-size: 13px; color: var(--dl-muted); } .hint b { color: var(--dl-ink); font-variant-numeric: tabular-nums; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.card { padding: 20px 22px; } .card h3 { margin-top: 12px; font-size: 16px; font-weight: 800; } .card p { margin-top: 4px; font-size: 13px; color: var(--dl-muted); }
+.card .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; font-size: 13px; font-weight: 700; color: var(--dl-primary-ink); }
+.tile { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: #efebfb; color: var(--dl-primary-ink); } .tile.pink { background: #fdeef4; color: var(--dl-accent-ink); }
+svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--dl-ok-bg); color: var(--dl-ok); }
+.badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; } .badge.off { background: #efeaf5; color: #7d708b; }
+.list { margin-top: 14px; border: 1px solid var(--dl-border); border-radius: var(--dl-r-2); overflow: hidden; }
+.line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 12px 16px; border-top: 1px solid #f1eef6; overflow: hidden; }
+.line:first-child { border-top: 0; } .line.plain { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; }
+.line strong { display: block; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; transition: color .2s; } .line.off strong { color: var(--dl-muted); }
+.line small { display: block; font-size: 12px; color: var(--dl-muted); overflow-wrap: anywhere; }
+.icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 9px; background: transparent; color: var(--dl-muted); cursor: pointer; transition: background-color .14s, scale .14s var(--dl-ease-out); }
+.icon:hover { background: var(--dl-wash); color: var(--dl-primary-ink); } .icon:active { scale: .9; }
+.sync { width: 7px; height: 7px; border-radius: 50%; background: var(--dl-accent); opacity: 0; transition: opacity .2s; } .sync.on { opacity: 1; animation: blink .9s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+.stage { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.stage .pane { display: flex; min-height: 96px; align-items: center; } .stage .pane.mid { justify-content: center; } .stage .pane.end { justify-content: flex-end; align-items: flex-end; }
+.lib:empty::after { content: '还没有文件。拖一个进来，或者点上面的示例。'; display: block; padding: 18px; text-align: center; font-size: 13px; color: var(--dl-muted); }
+.pct { min-width: 4.5em; text-align: right; font: 600 12px/1 var(--dl-font-data); color: var(--dl-primary-ink); font-variant-numeric: tabular-nums; }
+.dlg-head { display: flex; justify-content: space-between; gap: 12px; padding: 20px 22px 14px; border-bottom: 1px solid var(--dl-border); }
+.dlg-head h3 { font-size: 17px; font-weight: 800; } .dlg-head p { margin-top: 4px; font-size: 13px; color: var(--dl-muted); }
+.dlg-main { display: grid; gap: 12px; padding: 18px 22px; }
+.dlg-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 22px; border-top: 1px solid var(--dl-border); background: rgb(250 249 253 / calc(1 - var(--dl-glass) * .55)); }
+.field { display: grid; gap: 5px; font-size: 13px; font-weight: 700; color: var(--dl-ink-soft); }
+.field input { width: 100%; padding: 9px 12px; border: 1px solid var(--dl-border-strong); border-radius: var(--dl-r-1); font: 500 14px/1.5 var(--dl-font); color: var(--dl-ink); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.stat { padding: 10px 12px; border: 1px solid var(--dl-border); border-radius: 12px; } .stat small { display: block; font-size: 12px; color: var(--dl-muted); } .stat strong { font-size: 15px; font-weight: 800; }
+.note { margin-top: 26px; max-width: 86ch; font-size: 12.5px; color: var(--dl-muted); }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; } th, td { padding: 10px 14px; text-align: left; border-top: 1px solid #f1eef6; vertical-align: top; }
+th { border-top: 0; font-size: 12px; color: var(--dl-muted); } td code { font: 600 12px/1.5 var(--dl-font-data); color: var(--dl-primary-ink); }
+@media (max-width: 560px) { .page { padding: 20px 16px 28px; } }
+</style>
+</head>
+<body>
+<div class="dl-ambient" aria-hidden="true"></div>
+<div class="page dl-sheet dl-grained">
+
+<header class="top">
+  <span class="mark" id="mark" aria-hidden="true"></span>
+  <div>
+    <h1>10dian 设计语言 · 样板</h1>
+    <p>这一页把八条规则都做成了可以上手摸的东西。凡是点了会出现新东西的地方，都从你点的那里长出来，关掉原路收回。顶上的滑块改的是 tokens.css 里的同名参数，调到喜欢的手感后把右边那串抄走就行。</p>
+  </div>
+</header>
+
+<div class="tuner dl-glass" aria-label="手感调节">
+  <div class="knob">强度<span class="seg" data-key="level"><button data-value="lite" aria-pressed="false">精简</button><button data-value="standard" aria-pressed="false">标准</button><button data-value="rich" aria-pressed="true">丰富</button></span></div>
+  <label class="knob" for="tilt">倾斜<input id="tilt" type="range" min="0" max="10" step="1" value="5"><output id="tilt-out"></output></label>
+  <label class="knob" for="glow">光斑<input id="glow" type="range" min="0" max="100" step="5" value="60"><output id="glow-out"></output></label>
+  <label class="knob" for="glass">玻璃<input id="glass" type="range" min="0" max="100" step="5" value="50"><output id="glass-out"></output></label>
+  <label class="knob" for="bounce">弹性<input id="bounce" type="range" min="0" max="0.35" step="0.01" value="0.18"><output id="bounce-out"></output></label>
+  <div class="knob">慢放<span class="seg" data-key="k"><button data-value="1" aria-pressed="true">1×</button><button data-value="2.5" aria-pressed="false">0.4×</button><button data-value="6" aria-pressed="false">慢镜头</button></span></div>
+  <code class="readout" id="readout"></code>
+</div>
+
+<section id="sec-buttons">
+  <div class="sec-head"><h2>按钮：先回应，再等待</h2><p>按下立刻下沉。接口超过 150 ms，只有被点的那个按钮转圈，别的照常能点。成功在原地打勾；失败在原地抖一下，原因从这个按钮里展开。</p></div>
+  <div class="pane dl-panel">
+    <div class="row-actions"><button class="dl-btn dl-primary" data-act>保存设置</button><button class="dl-btn" data-act>刷新状态</button><button class="dl-btn dl-danger" data-act data-fail>会失败的操作</button></div>
+    <p class="hint" id="btn-hint">可以连着点不同的按钮，互不耽误。</p>
+  </div>
+</section>
+
+<section id="sec-cards">
+  <div class="sec-head"><h2>卡片和行：光跟着光标走</h2><p>卡片里有一团柔光跟着光标，靠近光标的那段边框亮起来（隔壁卡片的边也会被带亮），整张卡片朝光标轻轻倾斜并浮起，移开后弹回。行排得密，只给光。点一下卡片或者行，它直接展开成详情。</p></div>
+  <div class="cards dl-light-group">
+    <article class="card dl-lift" data-dl-opens="card" tabindex="0" role="button"><span class="tile pink"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v12H4zM4 7l3-3h10l3 3M9 12h6"/></svg></span><h3>相册</h3><p>按日期整理的照片，支持批量导出。</p><div class="foot"><span class="badge">运行中</span><span>打开 →</span></div></article>
+    <article class="card dl-lift" data-dl-opens="card" tabindex="0" role="button"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg></span><h3>自动化</h3><p>定时任务和触发器，失败会自动重试。</p><div class="foot"><span class="badge">运行中</span><span>打开 →</span></div></article>
+    <article class="card dl-lift" data-dl-opens="card" tabindex="0" role="button"><span class="tile pink"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="12" rx="2"/><path d="M9 21h6M12 17v4"/></svg></span><h3>设备</h3><p>查看在线设备和它们最近一次同步。</p><div class="foot"><span class="badge off">已停用</span><span>打开 →</span></div></article>
+  </div>
+  <div class="list dl-paper">
+    <div class="line plain dl-row" data-dl-opens="row" tabindex="0" role="button"><div><strong>周报提醒</strong><small>每周五 17:00</small></div><div><small>分组</small><strong>自动化</strong></div><span class="badge">启用</span></div>
+    <div class="line plain dl-row" data-dl-opens="row" tabindex="0" role="button"><div><strong>相册备份</strong><small>每天 03:00</small></div><div><small>分组</small><strong>相册</strong></div><span class="badge">启用</span></div>
+    <div class="line plain dl-row" data-dl-opens="row" tabindex="0" role="button"><div><strong>旧设备清理</strong><small>手动</small></div><div><small>分组</small><strong>设备</strong></div><span class="badge off">停用</span></div>
+  </div>
+</section>
+
+<section id="sec-open">
+  <div class="sec-head"><h2>打开和收回：从哪来，回哪去</h2><p>弹窗从你点的那个按钮里长出来，关掉时原路缩回去，按 Esc 或点空白处也一样。打开到一半就关，它会从当前位置直接往回收。把上面的「慢放」调成慢镜头看得更清楚。</p></div>
+  <div class="stage">
+    <div class="pane dl-panel"><button class="dl-btn" data-dl-opens="button" data-title="新建项目"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>新建</button></div>
+    <div class="pane dl-panel mid"><button class="dl-btn dl-small" data-dl-opens="button" data-title="编辑「周报提醒」">编辑</button></div>
+    <div class="pane dl-panel end"><button class="dl-btn dl-primary" data-dl-opens="button" data-title="导入文件"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>导入</button></div>
+  </div>
+</section>
+
+<section id="sec-list">
+  <div class="sec-head"><h2>开关、排序、删除：先变，再同步</h2><p>一点就变，旁边的小粉点在闪表示后台正在保存。排序时两行滑着交换位置。删除后这一行收起来，右上角给一个「撤销」。</p></div>
+  <div class="list dl-paper" id="ops"></div>
+  <p class="hint" id="ops-hint">拨一下开关，点一下上移、下移或删除。</p>
+</section>
+
+<section id="sec-drop">
+  <div class="sec-head"><h2>拖进来：把等待藏到后台</h2><p>整块都能接住文件。松手的那一刻这一项就已经在列表里了，上传在它身上显示进度，期间可以继续做别的。这一页不会真的上传，进度是按文件大小模拟的。</p></div>
+  <div class="pane dl-panel dl-drop" id="drop">
+    <div class="row-actions"><label class="dl-btn" for="pick"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7zM14 3v5h5"/></svg>选择文件</label><input id="pick" type="file" multiple hidden><button class="dl-btn dl-small" data-sample="556">用 556 KB 示例</button><button class="dl-btn dl-small" data-sample="2706">用 2.7 MB 示例</button></div>
+    <div class="list dl-paper lib" id="lib"></div>
+    <p class="hint" id="drop-hint">把文件拖到这一块，或者点上面的按钮。</p>
+    <div class="dl-drop-veil" aria-hidden="true"><svg viewBox="0 0 24 24" width="34" height="34" fill="var(--dl-accent)"><ellipse cx="12" cy="15.5" rx="5" ry="4"/><circle cx="5.5" cy="10" r="2.1"/><circle cx="9.5" cy="6" r="2.1"/><circle cx="14.5" cy="6" r="2.1"/><circle cx="18.5" cy="10" r="2.1"/></svg>松手就放进来</div>
+  </div>
+  </section>
+
+<section id="sec-table">
+  <div class="sec-head"><h2>默认参数</h2><p>这些值都在 tokens.css 里。表格行也有跟随光标的光，但不放大也不倾斜。</p></div>
+  <div class="list dl-paper" style="overflow-x:auto"><table>
+    <thead><tr><th>用途</th><th>值</th><th>参数</th></tr></thead>
+    <tbody>
+      <tr class="dl-row"><td>按下</td><td>下沉到 95.5%，70 ms</td><td><code>--dl-press</code></td></tr>
+      <tr class="dl-row"><td>展开、弹回、滑动</td><td>弹簧：时长 0.42 秒，回弹 0.18，578 ms 落定</td><td><code>--dl-spring</code></td></tr>
+      <tr class="dl-row"><td>关闭、收回</td><td>260 ms，不回弹</td><td><code>--dl-exit-t</code></td></tr>
+      <tr class="dl-row"><td>转圈</td><td>150 ms 后出现，至少停 350 ms</td><td><code>--dl-wait-show</code> <code>--dl-wait-min</code></td></tr>
+      <tr class="dl-row"><td>玻璃</td><td>0 到 1，默认 0.5</td><td><code>--dl-glass</code></td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">这页的内容和网络都是示例。系统开了「减少动态效果」时只保留颜色变化；开了「降低透明度」或「增强对比度」时玻璃自动关掉。</p>
+</section>
+</div>
+
+<dialog class="dl-dialog" id="dlg" aria-labelledby="dlg-title">
+  <div class="dl-dialog-body dl-grained">
+    <div class="dlg-head"><div><h3 id="dlg-title"></h3><p id="dlg-desc"></p></div><button class="icon" data-dl-close aria-label="关闭"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="dlg-main" id="dlg-main"></div>
+    <div class="dlg-foot"><button class="dl-btn" data-dl-close>取消</button><button class="dl-btn dl-primary" data-dl-close>好的</button></div>
+  </div>
+</dialog>
+
+<script type="module">
+/* 10dian design language: the moving parts. An ES module with no dependencies; needs tokens.css and feel.css.
+   Every function does the right thing by itself when motion is reduced or the level is "lite": things still open,
+   close, appear and disappear, they just do not travel.
+   Client only: import it from code that runs in the browser. */
+
+const media = query => typeof matchMedia === 'function' ? matchMedia(query) : { matches: false }
+const reduce = media('(prefers-reduced-motion: reduce)')
+const finePointer = media('(hover: hover) and (pointer: fine)')
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+const cssNumber = (name, fallback) => { const value = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)); return Number.isFinite(value) ? value : fallback }
+
+/** Runtime settings. level: 'lite' | 'standard' | 'rich'. tilt: degrees a card leans towards the pointer (0 to 10). */
+export const feel = {
+  get level() { return document.documentElement.dataset.dlLevel || 'rich' },
+  set level(value) { document.documentElement.dataset.dlLevel = value; writeSpring() },
+  tilt: 5,
+  /** Stretches every duration, like --dl-k in CSS. Set both through slow(). */
+  k: 1,
+}
+/** Slow everything down to study it: slow(2.5), slow(6); slow(1) is normal speed. */
+export function slow(factor = 1) { feel.k = factor; document.documentElement.style.setProperty('--dl-k', factor) }
+/** True when nothing should travel: the person asked for reduced motion, or the level is "lite". */
+export const still = () => reduce.matches || feel.level === 'lite'
+
+/* ---------- Springs ---------- */
+/** A spring given as (duration in seconds, bounce 0..0.4), as a CSS linear() easing plus the time it takes to settle. */
+export function springCurve(duration = 0.42, bounce = 0.18, points = 28) {
+  const zeta = 1 - bounce, w0 = (2 * Math.PI) / duration, wd = w0 * Math.sqrt(Math.max(0, 1 - zeta * zeta))
+  const at = t => zeta >= 1 ? 1 - Math.exp(-w0 * t) * (1 + w0 * t) : 1 - Math.exp(-zeta * w0 * t) * (Math.cos(wd * t) + (zeta * w0 / wd) * Math.sin(wd * t))
+  let settle = duration
+  for (let t = 0; t < 4; t += 0.002) if (Math.abs(at(t) - 1) > 0.001) settle = t + 0.002
+  const stops = Array.from({ length: points + 1 }, (_, i) => i === points ? 1 : +at(settle * i / points).toFixed(4))
+  return { ms: Math.round(settle * 1000), easing: 'linear(' + stops.join(', ') + ')' }
+}
+const canLinear = () => typeof CSS !== 'undefined' && CSS.supports('transition-timing-function', 'linear(0, 1)')
+let soft = springCurve(0.42, 0.18), flat = springCurve(0.42, 0), custom = false
+/** Once the bounce has been changed from code, CSS follows through --dl-spring / --dl-spring-t (no overshoot at "standard"). */
+function writeSpring() {
+  if (!custom || !canLinear()) return
+  const curve = feel.level === 'standard' ? flat : soft
+  document.documentElement.style.setProperty('--dl-spring', curve.easing); document.documentElement.style.setProperty('--dl-spring-t', curve.ms + 'ms')
+}
+/** Change how bouncy the main spring is (0 to about 0.35; the default is 0.18). */
+export function setBounce(bounce = 0.18, duration = 0.42) {
+  soft = springCurve(duration, bounce); flat = springCurve(duration, 0); custom = true
+  writeSpring()
+  return soft
+}
+/** The spring to use for a movement right now: no overshoot at the "standard" level. */
+export function spring() {
+  const curve = feel.level === 'standard' ? flat : soft
+  return { duration: curve.ms * feel.k, easing: canLinear() ? curve.easing : feel.level === 'standard' ? 'cubic-bezier(.22, 1, .36, 1)' : 'cubic-bezier(.34, 1.36, .64, 1)' }
+}
+
+/* ---------- Where the last press landed ---------- */
+let press = { x: null, y: null, target: null }, tracking = false
+/** Remember where each press lands, so that whatever it opens can grow out of that spot. Installed on first use. */
+export function trackPress() {
+  if (tracking || typeof addEventListener !== 'function') return
+  tracking = true
+  addEventListener('pointerdown', event => { press = { x: event.clientX, y: event.clientY, target: event.target } }, true)
+  addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') press = { x: null, y: null, target: document.activeElement } }, true)
+}
+/** The control a press belongs to: the button, link or [data-dl-opens] element around whatever was actually hit. */
+export function originOf(target = press.target) {
+  return target instanceof Element ? target.closest('[data-dl-opens], button, a, summary, label, [role=button], [role=menuitem], [role=tab]') || target : null
+}
+
+/* ---------- Opening out of the pressed element, and going back into it ---------- */
+const morphs = new WeakMap()
+/** One axis of the place to grow from. A trigger larger than the box contributes only the part that was pressed, so nothing has to shrink. */
+function span(start, size, restSize, point) {
+  if (size <= restSize) return [start, size]
+  const middle = Math.min(start + size - restSize / 2, Math.max(start + restSize / 2, point ?? start + size / 2))
+  return [middle - restSize / 2, restSize]
+}
+/** The transform that lays a box (resting at `rest`) over the element it came from. Origin is the top left corner. */
+function towards(rest, state) {
+  const node = state.source, rect = node && node.isConnected ? node.getBoundingClientRect() : null
+  if (!rect || (!rect.width && !rect.height)) return `translate(${rest.width * 0.05}px, ${rest.height * 0.05}px) scale(.9)`
+  const [left, width] = span(rect.left, rect.width, rest.width, state.x), [top, height] = span(rect.top, rect.height, rest.height, state.y)
+  return `translate(${left - rest.left}px, ${top - rest.top}px) scale(${Math.max(width / rest.width, 0.04)}, ${Math.max(height / rest.height, 0.04)})`
+}
+/**
+ * Open a <dialog> (or any element with show/showModal/close) so that it grows out of what was pressed.
+ * trigger: the element it comes from; by default the control that was last pressed.
+ * options.content: the element inside whose contents fade in once the box has taken shape (default: first child).
+ * options.modal: showModal() rather than show() (default true).
+ */
+export function openFrom(dialog, trigger = originOf(), { content = dialog.firstElementChild, modal = true } = {}) {
+  trackPress()
+  const previous = morphs.get(dialog)
+  previous?.motion?.cancel(); previous?.source?.removeAttribute('data-dl-opened')
+  const state = { source: trigger instanceof Element ? trigger : null, x: press.x, y: press.y, content, motion: null, closing: null }
+  morphs.set(dialog, state)
+  dialog.classList.remove('dl-closing')
+  if (!dialog.open) modal && dialog.showModal ? dialog.showModal() : dialog.show ? dialog.show() : dialog.setAttribute('open', '')
+  if (still()) return
+  state.source?.setAttribute('data-dl-opened', '')
+  const rest = dialog.getBoundingClientRect(), timing = spring()
+  dialog.style.transformOrigin = '0 0'
+  state.motion = dialog.animate([{ transform: towards(rest, state), opacity: 0.6 }, { opacity: 1, offset: 0.25 }, { transform: 'none', opacity: 1 }], timing)
+  content?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.2 }, { opacity: 1, offset: 0.6 }, { opacity: 1 }], { duration: timing.duration, easing: 'linear' })
+}
+/**
+ * Close what openFrom() opened: it shrinks back into where it came from. Safe to call while it is still opening; it turns
+ * round from wherever it is. Resolves once it is closed.
+ */
+export function closeTo(dialog, returnValue) {
+  let state = morphs.get(dialog)
+  if (!state) morphs.set(dialog, state = { source: null })
+  if (!(dialog.open ?? dialog.hasAttribute('open'))) return Promise.resolve()
+  if (state.closing) return state.closing
+  const finish = () => {
+    state.motion?.cancel(); state.motion = null; state.closing = null
+    dialog.classList.remove('dl-closing'); dialog.close ? dialog.close(returnValue) : dialog.removeAttribute('open')
+    state.source?.removeAttribute('data-dl-opened')
+  }
+  if (still()) { finish(); return Promise.resolve() }
+  const style = getComputedStyle(dialog), from = { transform: style.transform, opacity: style.opacity }
+  state.motion?.cancel()                          // now the box is measured where it rests, not where the opening had got to
+  const rest = dialog.getBoundingClientRect(), duration = cssNumber('--dl-exit-t', 260) * feel.k
+  dialog.style.transformOrigin = '0 0'; dialog.classList.add('dl-closing')
+  const motion = state.motion = dialog.animate([from, { opacity: 1, offset: 0.55 }, { transform: towards(rest, state), opacity: 0 }], { duration, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' })
+  const content = state.content
+  content?.animate([{ opacity: getComputedStyle(content).opacity }, { opacity: 0, offset: 0.4 }, { opacity: 0 }], { duration, easing: 'linear', fill: 'forwards' }).finished.then(animation => animation.cancel(), () => {})
+  state.closing = motion.finished.then(() => { if (state.motion === motion) finish() }, () => {})
+  return state.closing
+}
+/** Wire the usual ways out of a dialog to closeTo(): Esc, a press on the veil, and any [data-dl-close] inside it. */
+export function bindDialog(dialog) {
+  dialog.addEventListener('cancel', event => { event.preventDefault(); closeTo(dialog) })
+  dialog.addEventListener('click', event => { if (event.target === dialog || event.target.closest('[data-dl-close]')) closeTo(dialog) })
+  return dialog
+}
+
+/* ---------- Light that follows the pointer ---------- */
+/**
+ * One listener for the whole page. Each frame it writes the pointer's position into the card or row under it as
+ * --dl-mx / --dl-my; the light itself is drawn by CSS. Returns a function that removes it again.
+ * card: lit, lifted and tilted. row: lit only. group: cards in one group light each other's edges.
+ * skip: anything matching this, or inside it, is left alone.
+ */
+export function pointerLight({ card = '.dl-lift', row = '.dl-row', group = '.dl-light-group', skip = '[data-dl-still]' } = {}) {
+  let generation = 0, lit = null, litGroup = null, queued = 0, pointer = null
+  const boxes = new WeakMap(), targets = `${card}, ${row}`
+  const boxOf = node => { let entry = boxes.get(node); if (!entry || entry.generation !== generation) { entry = { generation, rect: node.getBoundingClientRect() }; boxes.set(node, entry) } return entry.rect }
+  const stale = () => { generation++ }
+  const release = node => { node.classList.remove('dl-tracking', 'dl-lit', 'dl-on'); for (const name of ['--dl-on', '--dl-near', '--dl-rx', '--dl-ry']) node.style.removeProperty(name) }
+  const dim = from => { for (const item of from.querySelectorAll(card)) item.style.removeProperty('--dl-near') }
+  function paint() {
+    queued = 0
+    const active = finePointer.matches && !still() && pointer?.target instanceof Element
+    let node = active ? pointer.target.closest(targets) : null, around = active ? pointer.target.closest(group) : null
+    if (skip && node?.closest(skip)) node = null
+    if (skip && around?.closest(skip)) around = null
+    if (lit && lit !== node) release(lit)
+    if (litGroup && litGroup !== around) dim(litGroup)
+    lit = node; litGroup = around
+    if (around) for (const item of around.querySelectorAll(card)) { const rect = boxOf(item); item.style.setProperty('--dl-mx', (pointer.clientX - rect.left) + 'px'); item.style.setProperty('--dl-my', (pointer.clientY - rect.top) + 'px'); item.style.setProperty('--dl-near', '1') }
+    if (!node) return
+    const rect = boxOf(node), x = pointer.clientX - rect.left, y = pointer.clientY - rect.top
+    node.style.setProperty('--dl-mx', x + 'px'); node.style.setProperty('--dl-my', y + 'px'); node.style.setProperty('--dl-on', '1')
+    if (!node.matches(card)) {                      // a row; table rows are lit through their cells, in viewport coordinates
+      node.classList.add('dl-on'); node.style.setProperty('--dl-vx', pointer.clientX + 'px'); node.style.setProperty('--dl-vy', pointer.clientY + 'px')
+      return
+    }
+    node.classList.add('dl-lit'); node.style.setProperty('--dl-near', '1')
+    if (feel.level !== 'rich' || !(feel.tilt > 0)) { node.classList.remove('dl-tracking'); return }
+    node.classList.add('dl-tracking')
+    node.style.setProperty('--dl-ry', ((x / rect.width - 0.5) * 2 * feel.tilt).toFixed(2) + 'deg')
+    node.style.setProperty('--dl-rx', ((0.5 - y / rect.height) * 2 * feel.tilt).toFixed(2) + 'deg')
+  }
+  const move = event => { pointer = event; if (!queued) queued = requestAnimationFrame(paint) }
+  const leave = () => { if (lit) release(lit); if (litGroup) dim(litGroup); lit = litGroup = null }
+  addEventListener('scroll', stale, { passive: true, capture: true }); addEventListener('resize', stale)
+  document.addEventListener('pointermove', move, { passive: true }); document.documentElement.addEventListener('pointerleave', leave)
+  return () => { removeEventListener('scroll', stale, { capture: true }); removeEventListener('resize', stale); document.removeEventListener('pointermove', move); document.documentElement.removeEventListener('pointerleave', leave); leave() }
+}
+
+/* ---------- Lists: things move to their new places instead of jumping ---------- */
+/** Run `change` (reorder, insert, remove children of `container`) and slide every child from where it was to where it is. */
+export function flip(container, change) {
+  const before = new Map([...container.children].map(node => [node, node.getBoundingClientRect()]))
+  change()
+  if (still()) return
+  const timing = spring()
+  for (const node of container.children) {
+    const from = before.get(node); if (!from) continue
+    const to = node.getBoundingClientRect(), dx = from.left - to.left, dy = from.top - to.top
+    if (dx || dy) node.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], timing)
+  }
+}
+/** A row that has just been added unfolds to its height and fades in. Call it right after inserting the row. */
+export function grow(node) {
+  if (still()) return
+  const height = node.offsetHeight
+  node.animate([{ height: '0px', opacity: 0, paddingTop: '0px', paddingBottom: '0px', overflow: 'hidden' }, { height: height + 'px', opacity: 1, overflow: 'hidden' }], { duration: cssNumber('--dl-enter-t', 320) * feel.k, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+}
+/** A row folds away and is then removed from the page. Resolves when it is gone. */
+export async function shrink(node) {
+  if (!still()) await node.animate([{ height: node.offsetHeight + 'px', opacity: 1, overflow: 'hidden' }, { height: '0px', opacity: 0, paddingTop: '0px', paddingBottom: '0px', overflow: 'hidden' }], { duration: cssNumber('--dl-exit-t', 260) * feel.k, easing: 'cubic-bezier(.4, 0, .2, 1)' }).finished.catch(() => {})
+  node.remove()
+}
+
+/* ---------- Buttons: the one that was pressed answers ---------- */
+/**
+ * Run `work` for a button. Only this button waits: a spinner after --dl-wait-show (150 ms) that then stays at least
+ * --dl-wait-min (350 ms), then a tick, or a shake with the reason opening out of the button. Other buttons stay usable.
+ * Returns { ok, value } or { ok: false, error }. A second press while it is busy is ignored.
+ * options.failed: text or a function (error) => text for the bubble; false for no bubble. options.title: its heading.
+ */
+export async function act(button, work, { failed = error => error?.message || '再试一次', title = '没有成功', hold = 1000 } = {}) {
+  if (button.dataset.dlState) return { ok: false, error: new Error('busy') }
+  const show = cssNumber('--dl-wait-show', 150), least = cssNumber('--dl-wait-min', 350), started = performance.now()
+  button.style.minWidth = button.offsetWidth + 'px'; button.dataset.dlState = 'pending'; button.setAttribute('aria-busy', 'true')
+  const spinner = setTimeout(() => { if (button.dataset.dlState === 'pending') button.dataset.dlState = 'loading' }, show)
+  let result
+  try { result = { ok: true, value: await work() } } catch (error) { result = { ok: false, error } }
+  clearTimeout(spinner)
+  const shown = performance.now() - started - show
+  if (button.dataset.dlState === 'loading' && shown < least) await wait(least - shown)
+  button.removeAttribute('aria-busy'); button.dataset.dlState = result.ok ? 'done' : 'error'
+  if (!result.ok && failed !== false) popOut(button, `<b>${escapeHtml(title)}</b>${escapeHtml(typeof failed === 'function' ? failed(result.error) : failed)}`)
+  wait(result.ok ? hold : hold + 300).then(() => { delete button.dataset.dlState; button.style.minWidth = '' })
+  return result
+}
+const escapeHtml = text => String(text).replace(/[&<>"]/g, mark => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[mark]))
+
+/* ---------- Notes ---------- */
+/** A small note that opens out of the control it is about and goes back into it. Returns the note; press it to dismiss. */
+export function popOut(anchor, html, { life = 4200, className = 'dl-bubble dl-glass' } = {}) {
+  const node = document.createElement('div'); node.className = className; node.setAttribute('role', 'status'); node.innerHTML = html; document.body.append(node)
+  const rect = anchor.getBoundingClientRect(), width = node.offsetWidth, height = node.offsetHeight
+  const left = Math.max(8, Math.min(innerWidth - width - 8, rect.left + rect.width / 2 - width / 2)), below = rect.bottom + 8 + height < innerHeight, top = below ? rect.bottom + 8 : rect.top - 8 - height
+  node.style.left = left + 'px'; node.style.top = top + 'px'
+  node.style.transformOrigin = `${rect.left + rect.width / 2 - left}px ${below ? -8 : height + 8}px`
+  const frames = [{ transform: 'scale(.2)', opacity: 0 }, { transform: 'none', opacity: 1 }]
+  if (!still()) node.animate(frames, spring())
+  let gone = false
+  const dismiss = () => { if (gone) return; gone = true; const end = () => node.remove(); still() ? end() : node.animate([frames[1], frames[0]], { duration: 200 * feel.k, easing: 'cubic-bezier(.4, 0, .2, 1)' }).finished.then(end, end) }
+  setTimeout(dismiss, life); addEventListener('scroll', dismiss, { capture: true, passive: true, once: true }); node.addEventListener('click', dismiss)
+  return node
+}
+/** A toast in the corner, for results that have no place of their own on the page. options.action adds a button (e.g. 撤销). */
+export function toast(text, { action, onAction, life = 3200, container = document.querySelector('.dl-toasts') } = {}) {
+  if (!container) { container = document.createElement('div'); container.className = 'dl-toasts'; container.setAttribute('aria-live', 'polite'); document.body.append(container) }
+  const node = document.createElement('div'); node.className = 'dl-toast dl-glass'; node.append(text)
+  let gone = false
+  const dismiss = () => { if (gone) return; gone = true; const end = () => node.remove(); still() ? end() : node.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateX(16px)' }], { duration: 180 * feel.k, easing: 'cubic-bezier(.4, 0, .2, 1)' }).finished.then(end, end) }
+  if (action) { const button = document.createElement('button'); button.textContent = action; button.onclick = () => { onAction?.(); dismiss() }; node.append(button) }
+  container.append(node)
+  if (!still()) node.animate([{ opacity: 0, transform: 'translateX(24px) scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 300 * feel.k, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+  setTimeout(dismiss, life)
+  return dismiss
+}
+
+/* ---------- Waiting ---------- */
+/**
+ * Change the screen first, tell the server after. apply() makes the change and returns whatever rollback() will need;
+ * commit() is the request. If it fails the change is undone and the error is thrown on, for the caller to show in place.
+ */
+export async function optimistic({ apply, commit, rollback }) {
+  const memo = apply()
+  try { return await commit() } catch (error) { rollback?.(memo); throw error }
+}
+/**
+ * Send a body and report real upload progress (0 to 1) as it goes. With gzip the body is compressed in the browser first;
+ * prompt-like text shrinks to about two fifths. The server must then accept `Content-Encoding: gzip` on requests.
+ * Resolves with the XMLHttpRequest; rejects with an Error carrying .status and .body.
+ */
+export async function upload(url, body, { method = 'POST', headers = {}, gzip = true, onProgress, signal } = {}) {
+  const raw = typeof body === 'string' || body instanceof Blob
+  let payload = raw ? body : JSON.stringify(body)
+  const sent = { ...(raw ? (body instanceof Blob && body.type ? { 'content-type': body.type } : {}) : { 'content-type': 'application/json' }), ...headers }
+  if (gzip && typeof CompressionStream === 'function') { payload = await new Response(new Blob([payload]).stream().pipeThrough(new CompressionStream('gzip'))).blob(); sent['content-encoding'] = 'gzip' }
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    request.open(method, url)
+    for (const [name, value] of Object.entries(sent)) request.setRequestHeader(name, value)
+    request.upload.onprogress = event => { if (event.lengthComputable) onProgress?.(event.loaded / event.total) }
+    request.onload = () => request.status >= 200 && request.status < 300 ? (onProgress?.(1), resolve(request)) : reject(Object.assign(new Error('HTTP ' + request.status), { status: request.status, body: request.responseText }))
+    request.onerror = () => reject(Object.assign(new Error('network'), { status: 0 }))
+    request.onabort = () => reject(new DOMException('aborted', 'AbortError'))
+    signal?.addEventListener('abort', () => request.abort(), { once: true })
+    request.send(payload)
+  })
+}
+/**
+ * Let files be dropped anywhere on the page. While files are being dragged over the window, `zone` gets .dl-over
+ * (show its .dl-drop-veil); on drop, onFiles(files, event) is called. Returns a function that removes it again.
+ */
+export function dropZone(zone, onFiles) {
+  let depth = 0
+  const carries = event => [...(event.dataTransfer?.types || [])].includes('Files')
+  const enter = event => { if (!carries(event)) return; event.preventDefault(); depth++; zone.classList.add('dl-over') }
+  const over = event => { if (carries(event)) event.preventDefault() }
+  const leave = event => { if (!carries(event)) return; depth = Math.max(0, depth - 1); if (!depth) zone.classList.remove('dl-over') }
+  const drop = event => { if (!carries(event)) return; event.preventDefault(); depth = 0; zone.classList.remove('dl-over'); onFiles([...event.dataTransfer.files], event) }
+  addEventListener('dragenter', enter); addEventListener('dragover', over); addEventListener('dragleave', leave); addEventListener('drop', drop)
+  return () => { removeEventListener('dragenter', enter); removeEventListener('dragover', over); removeEventListener('dragleave', leave); removeEventListener('drop', drop); zone.classList.remove('dl-over') }
+}
+
+/* ================= This sample page. Everything above is the library. ================= */
+const $ = (selector, scope = document) => scope.querySelector(selector)
+const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)]
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+const request = (trips = 1) => pause(120 * trips + 30)           // a round trip or two to a server 120 ms away
+const seconds = ms => (ms / 1000).toFixed(2) + ' 秒'
+const escape = text => String(text).replace(/[&<>"]/g, mark => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[mark]))
+const twitch = () => { const mark = $('#mark'); mark.classList.remove('twitch'); void mark.offsetWidth; mark.classList.add('twitch') }
+
+/* ---- The knobs write the same tokens a product would set in tokens.css ---- */
+const LEVEL = { lite: '精简', standard: '标准', rich: '丰富' }
+const knobs = { tilt: 5, glow: 60, glass: 50, bounce: 0.18 }
+function tune() {
+  feel.tilt = knobs.tilt; setBounce(knobs.bounce)
+  document.documentElement.style.setProperty('--dl-glow', knobs.glow / 100); document.documentElement.style.setProperty('--dl-glass', knobs.glass / 100)
+  $('#tilt-out').textContent = knobs.tilt + '°'; $('#glow-out').textContent = knobs.glow + '%'; $('#glass-out').textContent = knobs.glass + '%'; $('#bounce-out').textContent = knobs.bounce.toFixed(2)
+  $('#readout').textContent = `强度=${LEVEL[feel.level]} 倾斜=${knobs.tilt}° 光斑=${knobs.glow}% 玻璃=${knobs.glass}% 弹性=${knobs.bounce.toFixed(2)}`
+}
+for (const key of Object.keys(knobs)) $('#' + key).addEventListener('input', event => { knobs[key] = Number(event.target.value); tune() })
+document.addEventListener('click', event => {
+  const button = event.target.closest('.seg button'); if (!button) return
+  $$('button', button.parentElement).forEach(item => item.setAttribute('aria-pressed', String(item === button)))
+  if (button.parentElement.dataset.key === 'level') feel.level = button.dataset.value; else slow(Number(button.dataset.value))
+  tune()
+})
+
+/* ---- Light, presses, the dialog ---- */
+pointerLight()
+trackPress()
+const dialog = bindDialog($('#dlg'))
+const stat = (label, value) => `<div class="stat dl-paper"><small>${escape(label)}</small><strong>${escape(value)}</strong></div>`
+const DETAIL = {
+  card: node => ({ title: $('h3', node).textContent, desc: $('p', node).textContent, main: `<div class="stats">${stat('状态', $('.badge', node).textContent)}${stat('今天', '1,284 次')}${stat('平均用时', '0.42 秒')}</div>` }),
+  row: node => ({ title: $('strong', node).textContent, desc: $('small', node).textContent, main: `<label class="field">名称<input class="dl-paper" value="${escape($('strong', node).textContent)}" autocomplete="off"></label>` }),
+  button: node => ({ title: node.dataset.title, desc: '关掉它，看它回到哪里去。', main: '<label class="field">名称<input class="dl-paper" value="示例" autocomplete="off"></label>' }),
+}
+document.addEventListener('click', event => {
+  const trigger = event.target.closest('[data-dl-opens]'); if (!trigger || dialog.open) return
+  const control = event.target.closest('button, a, input, label'); if (control && control !== trigger && trigger.contains(control)) return
+  const detail = DETAIL[trigger.dataset.dlOpens](trigger)
+  $('#dlg-title').textContent = detail.title; $('#dlg-desc').textContent = detail.desc; $('#dlg-main').innerHTML = detail.main
+  openFrom(dialog, trigger)
+})
+document.addEventListener('keydown', event => { if ((event.key === 'Enter' || event.key === ' ') && event.target.matches?.('[data-dl-opens]:not(button)')) { event.preventDefault(); event.target.click() } })
+
+/* ---- Buttons ---- */
+$('#sec-buttons').addEventListener('click', async event => {
+  const button = event.target.closest('[data-act]'); if (!button) return
+  const started = performance.now()
+  const result = await act(button, async () => { await request(2); if ('fail' in button.dataset) throw new Error('服务器回了 502，什么都没有改动。') })
+  if (result.error?.message === 'busy') return
+  if (result.ok) twitch()
+  $('#btn-hint').innerHTML = `接口用了 <b>${seconds(performance.now() - started)}</b>，结果就显示在你点的那个按钮上。`
+})
+
+/* ---- Switches, reordering, removing ---- */
+const ops = $('#ops')
+const ICON = { up: '<path d="M12 19V5M6 11l6-6 6 6"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>' }
+const iconButton = (name, label) => `<button class="icon" data-op="${name}" aria-label="${label}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg></button>`
+function line(name, detail, on) {
+  const row = document.createElement('div'); row.className = 'line dl-row' + (on ? '' : ' off'); row.dataset.dlOpens = 'row'; row.tabIndex = 0; row.setAttribute('role', 'button')
+  row.innerHTML = `<button class="dl-switch" role="switch" aria-checked="${on}" aria-label="启用 ${escape(name)}"></button><div><strong>${escape(name)}</strong><small>${escape(detail)}</small></div><span class="sync" aria-hidden="true"></span><span>${iconButton('up', '上移')}${iconButton('down', '下移')}${iconButton('trash', '移除')}</span>`
+  return row
+}
+for (const [name, detail, on] of [['周报提醒', '每周五 17:00', true], ['相册备份', '每天 03:00', true], ['旧设备清理', '手动', false], ['月度汇总', '每月 1 日', true]]) ops.append(line(name, detail, on))
+async function saving(row, trips) { const dot = $('.sync', row); dot.classList.add('on'); await request(trips); dot.classList.remove('on') }
+ops.addEventListener('click', async event => {
+  const row = event.target.closest('.line'), toggle = event.target.closest('.dl-switch'), op = event.target.closest('[data-op]')?.dataset.op
+  if (!row || (!toggle && !op)) return
+  const started = performance.now()
+  if (op === 'trash') {
+    const next = row.nextElementSibling, name = $('strong', row).textContent
+    await shrink(row)
+    toast(`已移除「${name}」`, { action: '撤销', life: 5000, onAction: () => { next?.isConnected ? next.before(row) : ops.append(row); grow(row) } })
+    $('#ops-hint').innerHTML = '这一行立刻收起，5 秒内可以撤销。'; return
+  }
+  // Change first, tell the server after; a failure would put it back.
+  optimistic({
+    apply: () => flip(ops, () => {
+      if (toggle) { const on = toggle.getAttribute('aria-checked') !== 'true'; toggle.setAttribute('aria-checked', String(on)); row.classList.toggle('off', !on) }
+      else if (op === 'up' && row.previousElementSibling) row.previousElementSibling.before(row)
+      else if (op === 'down' && row.nextElementSibling) row.nextElementSibling.after(row)
+    }),
+    commit: () => saving(row, toggle ? 2 : 1),
+  })
+  $('#ops-hint').innerHTML = `点下去 <b>${seconds(performance.now() - started)}</b> 就变了，粉点闪的时候是在后台保存。`
+})
+
+/* ---- Dropping files: the row exists the moment the file lands ---- */
+const lib = $('#lib'), size = bytes => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB'
+async function take(file, started = performance.now()) {
+  const row = document.createElement('div'); row.className = 'line dl-row'
+  row.innerHTML = `<span class="dl-ring"></span><div><strong>${escape(file.name)}</strong><small>${size(file.size)}</small></div><span></span><span class="pct"></span>`
+  flip(lib, () => lib.prepend(row)); grow(row)
+  const seen = performance.now() - started
+  // A real page would call upload(url, file, { onProgress }) here. This sample plays the same progress from the file size:
+  // compressed to about two fifths, 10 Mbps up, 120 ms away.
+  const total = 120 + (file.size / 2.5) / (10e6 / 8) * 1000 + 120, begun = performance.now()
+  await new Promise(resolve => { (function tick() { const part = Math.min(1, (performance.now() - begun) / total); $('.dl-ring', row).style.setProperty('--dl-p', (part * 100).toFixed(1)); $('.pct', row).textContent = Math.round(part * 100) + '%'; part < 1 ? requestAnimationFrame(tick) : resolve() })() })
+  $('.dl-ring', row).dataset.dlState = 'done'; $('.pct', row).textContent = '已放好'; twitch()
+  $('#drop-hint').innerHTML = `松手后 <b>${seconds(seen)}</b> 就在列表里了；后台 <b>${seconds(performance.now() - started)}</b> 传完，全程有进度。`
+}
+dropZone($('#drop'), (files, event) => { const started = performance.now(); files.forEach(file => take(file, started)) })
+$('#pick').addEventListener('change', event => { [...event.target.files].forEach(file => take(file)); event.target.value = '' })
+$('#drop').addEventListener('click', event => { const button = event.target.closest('[data-sample]'); if (button) take(new File([new Uint8Array(Number(button.dataset.sample) * 1024)], Number(button.dataset.sample) > 1000 ? '长文档.json' : '日常配置.json')) })
+
+tune()
+</script>
+</body>
+</html>

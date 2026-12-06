@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: dialog-opens-from-trigger-with-glass
+expected_outcome: |
+  Every way of opening the dialog on the page (the 新建 button, each 编辑 button, each card) makes it grow out of the
+  element that was pressed and return to that element when closed; closing works by Esc, the close button and a press
+  outside, and an opening can be interrupted. The dialog is frosted glass: translucent with a blur of what is under the
+  dialog only, while the veil behind it merely dims. The table stays opaque. Reduced motion and reduced transparency are
+  respected. No third-party library is added.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,14 @@
+:root { --fast: .14s; --ease: cubic-bezier(.22, 1, .36, 1); }
+.button { padding: 6px 12px; border: 1px solid #d8d1e4; border-radius: 10px; background: #fff; transition: background-color var(--fast) ease, border-color var(--fast) ease, color var(--fast) ease; }
+.button:hover { background: #faf9fd; border-color: #c5bbdc; }
+.button:active { transform: scale(.97); transition-duration: .06s; }
+.button:disabled { opacity: .45; }
+.card { border: 1px solid #e9e5f0; border-radius: 16px; background: #fff; transition: border-color .16s ease; }
+.card:hover { border-color: #d8d1e4; }
+.row { transition: background-color .14s ease; }
+.row:hover { background: #fbfaff; }
+.switch::after { transition: transform .15s ease; }
+.dialog[open] { animation: dialog-in .2s var(--ease); }
+.dialog::backdrop { background: rgb(42 34 54 / 28%); backdrop-filter: blur(6px); }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+.toast { transition: opacity .18s ease, transform .18s ease; }

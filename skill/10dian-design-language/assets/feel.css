@@ -1,0 +1,117 @@
+/* 10dian design language: the parts you can see. Needs tokens.css. Works on its own; feel.js adds what CSS cannot do
+   (the light's position, opening out of the pressed element, list movement, button states).
+   To put this on an existing product without touching its templates, add the product's own selectors next to the
+   .dl-* ones, e.g. `.dl-lift, .module-card { … }`. */
+
+[hidden] { display: none !important; }        /* a class that sets display must not bring a hidden element back */
+
+/* ============ Materials ============ */
+/* Ambient light: a few large soft washes fixed behind everything. Glass has nothing to show without it.
+   Use: <div class="dl-ambient" aria-hidden="true"></div> as the first child of <body>, and no background on <body>. */
+.dl-ambient { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: min(1, calc(var(--dl-glass) * 1.4));
+  background: radial-gradient(58vmax 58vmax at 6% -8%, rgb(116 97 200 / 26%), transparent 64%), radial-gradient(50vmax 50vmax at 106% 24%, rgb(238 134 172 / 24%), transparent 62%), radial-gradient(60vmax 60vmax at 58% 112%, rgb(110 160 232 / 18%), transparent 64%); }
+/* The sheet: the one large surface the page lives on. Translucent paper, no blur (the washes behind it are already soft). */
+.dl-sheet { position: relative; isolation: isolate; background: rgb(252 251 254 / calc(1 - var(--dl-glass) * .3)); border-radius: var(--dl-r-4); box-shadow: var(--dl-sheen), 0 1px 2px rgb(42 34 54 / 4%), 0 14px 34px -14px rgb(42 34 54 / 12%); }
+/* Frosting: a fine grain under the content. The element needs `position: relative; isolation: isolate`. */
+.dl-grained::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: var(--dl-grain); opacity: calc(var(--dl-glass) * .3); }
+/* Thick glass: cards and panels inside the sheet. Lets the light through; does not blur. */
+.dl-panel { background: var(--dl-panel); border: 1px solid var(--dl-border); border-radius: var(--dl-r-3); box-shadow: var(--dl-sheen); }
+/* Paper: rows, tables, fields. Always solid, whatever the glass is set to. */
+.dl-paper { background: var(--dl-paper); }
+/* Floating glass: bars, toasts, popovers, drop layers. The only material that blurs, and only its own area. */
+.dl-glass { background: var(--dl-float); -webkit-backdrop-filter: var(--dl-float-filter); backdrop-filter: var(--dl-float-filter); box-shadow: var(--dl-sheen), 0 16px 40px -12px rgb(42 34 54 / 24%); }
+
+/* ============ Buttons ============ */
+/* Press: sinks at once. Wait: only the pressed button shows it. Done or failed: shown where the press was. */
+.dl-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 7px 14px; border: 1px solid var(--dl-border-strong); border-radius: var(--dl-r-1); background: var(--dl-surface); color: var(--dl-ink-soft); font: 700 14px/1.3 var(--dl-font); white-space: nowrap; cursor: pointer; box-shadow: 0 1px 1px rgb(42 34 54 / 4%);
+  transition: transform calc(var(--dl-hover-t) * var(--dl-k)) var(--dl-ease-out), scale calc(var(--dl-hover-t) * var(--dl-k)) var(--dl-ease-out), box-shadow calc(200ms * var(--dl-k)) ease, background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease; }
+.dl-btn.dl-small { min-height: 30px; padding: 4px 11px; font-size: 13px; border-radius: 9px; }
+.dl-btn.dl-primary { border-color: var(--dl-primary-hover); color: #fff; background: linear-gradient(180deg, color-mix(in srgb, var(--dl-primary), #fff 12%), var(--dl-primary)); box-shadow: 0 1px 2px rgb(85 66 156 / 24%), 0 4px 12px -3px rgb(116 97 200 / 40%), inset 0 1px 0 rgb(255 255 255 / 16%); }
+.dl-btn.dl-danger { color: var(--dl-bad); }
+.dl-btn:disabled { opacity: .45; cursor: default; }
+.dl-btn:focus-visible { outline: 3px solid rgb(116 97 200 / 45%); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  :root:not([data-dl-level=lite]) .dl-btn:hover:not(:disabled):not([data-dl-state]) { transform: translateY(-1.5px); border-color: #c5bbdc; color: var(--dl-primary-ink); box-shadow: 0 8px 18px -8px rgb(116 97 200 / 45%); }
+  :root:not([data-dl-level=lite]) .dl-btn.dl-primary:hover:not(:disabled):not([data-dl-state]) { color: #fff; border-color: var(--dl-primary-hover); box-shadow: 0 2px 3px rgb(85 66 156 / 24%), 0 10px 22px -6px rgb(116 97 200 / 60%), inset 0 1px 0 rgb(255 255 255 / 22%); }
+  :root:not([data-dl-level=lite]) .dl-btn.dl-danger:hover:not(:disabled):not([data-dl-state]) { background: var(--dl-bad-bg); border-color: #ecbccb; color: var(--dl-bad); box-shadow: 0 8px 18px -8px rgb(176 64 95 / 40%); }
+}
+.dl-btn:active:not(:disabled) { scale: var(--dl-press); transform: none; transition-duration: var(--dl-press-t); box-shadow: 0 1px 1px rgb(42 34 54 / 8%); }
+/* The state is drawn by ::before, so no markup has to change: feel.js only sets data-dl-state on the button. */
+.dl-btn::before { content: ''; flex: none; box-sizing: border-box; width: 0; height: 14px; margin-right: -7px; opacity: 0; border: 0 solid currentColor; border-right-color: transparent; border-radius: 50%; transition: width calc(200ms * var(--dl-k)) var(--dl-ease-out), margin calc(200ms * var(--dl-k)) var(--dl-ease-out), opacity .15s; }
+.dl-btn[data-dl-state=pending], .dl-btn[data-dl-state=loading] { cursor: progress; }
+.dl-btn[data-dl-state=loading]::before { width: 14px; margin-right: 0; opacity: .9; border-width: 2px; animation: dl-spin .7s linear infinite; }
+.dl-btn[data-dl-state=done]::before { width: 16px; height: 16px; margin-right: 0; opacity: 1; border-radius: 0; background: currentColor; -webkit-mask: var(--dl-tick) center / contain no-repeat; mask: var(--dl-tick) center / contain no-repeat; animation: dl-pop calc(420ms * var(--dl-k)) var(--dl-spring-bouncy); }
+.dl-btn[data-dl-state=done] { border-color: #a9d8bf; background: var(--dl-ok-bg); color: var(--dl-ok); box-shadow: 0 0 0 4px rgb(39 119 80 / 10%); }
+.dl-btn[data-dl-state=error] { border-color: #ecbccb; background: var(--dl-bad-bg); color: var(--dl-bad); animation: dl-shake calc(380ms * var(--dl-k)) var(--dl-ease-out); }
+:root[data-dl-level=lite] .dl-btn[data-dl-state=error], :root[data-dl-level=lite] .dl-btn[data-dl-state=done]::before { animation: none; }
+:root { --dl-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
+@keyframes dl-spin { to { transform: rotate(1turn); } }
+@keyframes dl-pop { from { transform: scale(.3); opacity: 0; } }
+@keyframes dl-shake { 20% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
+
+/* ============ Light that follows the pointer ============ */
+/* feel.js writes --dl-mx / --dl-my (pointer position inside the element) and the flags; everything drawn is CSS.
+   Cards (.dl-lift): glow, lit edge, lift, tilt. Dense rows (.dl-row): glow only, because growing a row would press on its
+   neighbours. Cards inside one .dl-light-group light each other's edges. */
+.dl-lift { position: relative; isolation: isolate; background: var(--dl-panel); border: 1px solid var(--dl-border); border-radius: var(--dl-r-3); box-shadow: var(--dl-sheen), 0 12px 26px -20px rgb(85 66 156 / calc(var(--dl-glass) * .6));
+  transition: transform calc(var(--dl-spring-t) * var(--dl-k)) var(--dl-spring), scale calc(var(--dl-spring-t) * var(--dl-k)) var(--dl-spring), box-shadow calc(300ms * var(--dl-k)) ease, border-color .16s ease; }
+/* At rest a card has no transform at all, so its text is drawn exactly as it would be without any of this. */
+.dl-lift.dl-lit { scale: var(--dl-lift); z-index: 1; box-shadow: var(--dl-sheen), 0 22px 40px -22px rgb(85 66 156 / 45%), 0 4px 10px -6px rgb(42 34 54 / 12%); }
+.dl-lift.dl-tracking { transform: perspective(900px) rotateX(var(--dl-rx, 0deg)) rotateY(var(--dl-ry, 0deg)); transition: transform 90ms linear, scale calc(var(--dl-spring-t) * var(--dl-k)) var(--dl-spring), box-shadow calc(300ms * var(--dl-k)) ease, border-color .16s ease; }
+.dl-lift::before, .dl-lift::after { content: ''; position: absolute; border-radius: inherit; pointer-events: none; transition: opacity calc(350ms * var(--dl-k)) ease; }
+/* The glow sits between the card's own background and its content (z-index -1 inside the card's own stacking context). */
+.dl-lift::before { inset: 0; z-index: -1; opacity: var(--dl-on, 0); background: radial-gradient(130px circle at var(--dl-mx, 50%) var(--dl-my, 50%), rgb(255 255 255 / calc(var(--dl-glass) * var(--dl-glow) * 1.1)), transparent 68%), radial-gradient(240px circle at var(--dl-mx, 50%) var(--dl-my, 50%), rgb(238 134 172 / calc(var(--dl-glow) * .16)), rgb(116 97 200 / calc(var(--dl-glow) * .10)) 45%, transparent 70%); }
+.dl-lift::after { inset: -1px; padding: 1.5px; opacity: var(--dl-near, 0); background: radial-gradient(190px circle at var(--dl-mx, 50%) var(--dl-my, 50%), rgb(116 97 200 / calc(.25 + var(--dl-glow) * .75)), rgb(238 134 172 / calc(var(--dl-glow) * .55)) 40%, transparent 72%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.dl-row { position: relative; isolation: isolate; }
+.dl-row::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: var(--dl-on, 0); transition: opacity calc(280ms * var(--dl-k)) ease; background: radial-gradient(300px circle at var(--dl-mx, 50%) var(--dl-my, 50%), rgb(116 97 200 / calc(var(--dl-glow) * .13)), transparent 70%); }
+/* A table row cannot carry a pseudo-element, so its cells draw the light, fixed to the viewport so that it runs unbroken
+   across them. Only the row under the pointer gets it (.dl-on), which keeps scrolling a long table cheap. */
+tr.dl-row { position: static; isolation: auto; } tr.dl-row::before { content: none; }
+tr.dl-row.dl-on > td { background-image: radial-gradient(300px circle at var(--dl-vx, -999px) var(--dl-vy, -999px), rgb(116 97 200 / calc(var(--dl-glow) * .13)), transparent 70%); background-attachment: fixed; }
+:root[data-dl-level=lite] .dl-lift::before, :root[data-dl-level=lite] .dl-lift::after, :root[data-dl-level=lite] .dl-row::before { display: none; }
+@media (hover: hover) { :root[data-dl-level=lite] .dl-lift:hover { border-color: var(--dl-border-strong); } :root[data-dl-level=lite] .dl-row:hover { background: var(--dl-wash); } }
+/* Anything that opens something when pressed. */
+[data-dl-opens] { cursor: pointer; } [data-dl-opens]:focus-visible { outline: 3px solid rgb(116 97 200 / 45%); outline-offset: 2px; }
+/* While its dialog is open, the thing it came out of steps back: it has "become" the dialog. */
+[data-dl-opened] { opacity: .35; }
+
+/* ============ Dialog ============ */
+/* A native <dialog>. feel.js makes it grow out of what was pressed and go back there; this is how it looks at rest. */
+.dl-dialog { width: min(540px, calc(100vw - 30px)); max-height: calc(100dvh - 40px); padding: 0; overflow: hidden; color: var(--dl-ink); border: 1px solid rgb(215 207 224 / calc(1 - var(--dl-glass) * .35)); border-radius: 18px; background: var(--dl-float); -webkit-backdrop-filter: var(--dl-float-filter); backdrop-filter: var(--dl-float-filter); box-shadow: var(--dl-sheen), 0 30px 70px -20px rgb(42 34 54 / 45%), 0 6px 16px rgb(42 34 54 / 10%); }
+/* The veil only dims. Blurring the whole viewport behind a dialog is the most expensive effect there is, and the glass
+   of the dialog already frosts what is under it. */
+.dl-dialog::backdrop { background: var(--dl-veil); }
+.dl-dialog[open]::backdrop { animation: dl-veil-in calc(.32s * var(--dl-k)) ease-out; }
+.dl-dialog.dl-closing::backdrop { animation: dl-veil-out calc(var(--dl-exit-t) * var(--dl-k)) var(--dl-ease-exit) forwards; }
+@keyframes dl-veil-in { from { opacity: 0; } } @keyframes dl-veil-out { to { opacity: 0; } }
+.dl-dialog-body { position: relative; isolation: isolate; }
+
+/* ============ Switch ============ */
+/* The knob stretches while held and springs across on release. */
+.dl-switch { position: relative; flex: none; width: 40px; height: 24px; padding: 0; border: 0; border-radius: 999px; background: #d9d3e4; cursor: pointer; transition: background-color calc(220ms * var(--dl-k)) ease; }
+.dl-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(42 34 54 / 30%); transition: transform calc(var(--dl-spring-t) * var(--dl-k)) var(--dl-spring), width calc(160ms * var(--dl-k)) var(--dl-ease-out); }
+.dl-switch[aria-checked=true] { background: var(--dl-accent); } .dl-switch[aria-checked=true]::after { transform: translateX(16px); }
+:root:not([data-dl-level=lite]) .dl-switch:active::after { width: 22px; } :root:not([data-dl-level=lite]) .dl-switch[aria-checked=true]:active::after { transform: translateX(12px); }
+.dl-switch:focus-visible { outline: 3px solid rgb(116 97 200 / 45%); outline-offset: 2px; }
+
+/* ============ Notes: toasts and bubbles ============ */
+.dl-toasts { position: fixed; top: 16px; right: 16px; z-index: 50; display: grid; gap: 8px; justify-items: end; pointer-events: none; }
+.dl-toast { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--dl-border); border-radius: 12px; color: var(--dl-ink); font: 700 13.5px/1.5 var(--dl-font); pointer-events: auto; }
+.dl-toast button { border: 0; padding: 2px 8px; border-radius: 7px; background: var(--dl-wash); color: var(--dl-primary-ink); font: 800 13px/1.5 var(--dl-font); cursor: pointer; }
+/* A bubble opens out of the control it is about (an error next to the button that failed) and goes back into it. */
+.dl-bubble { position: fixed; z-index: 60; max-width: min(290px, calc(100vw - 16px)); padding: 10px 13px; border: 1px solid #ecbccb; border-radius: 13px; color: var(--dl-ink-soft); font: 500 13px/1.55 var(--dl-font); cursor: pointer; }
+.dl-bubble b { display: block; color: var(--dl-bad); }
+
+/* ============ Dropping files ============ */
+/* .dl-drop is the region; .dl-drop-veil the layer shown while files are over the page (feel.js adds .dl-over). */
+.dl-drop { position: relative; }
+.dl-drop-veil { position: absolute; inset: -6px; z-index: 2; display: grid; place-items: center; align-content: center; gap: 6px; border: 2px dashed var(--dl-primary); border-radius: 18px; background: rgb(244 241 251 / calc(.92 - var(--dl-glass) * .44)); -webkit-backdrop-filter: blur(calc(2px + var(--dl-glass) * 14px)); backdrop-filter: blur(calc(2px + var(--dl-glass) * 14px)); color: var(--dl-primary-ink); font: 800 15px/1.4 var(--dl-font); opacity: 0; visibility: hidden; transform: scale(.97); pointer-events: none; transition: opacity calc(180ms * var(--dl-k)) ease, transform calc(var(--dl-spring-t) * var(--dl-k)) var(--dl-spring), visibility 0s linear calc(180ms * var(--dl-k)); }
+.dl-drop.dl-over .dl-drop-veil { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+
+/* ============ Progress ring ============ */
+/* Set --dl-p from 0 to 100. For uploads and anything else with a known length. */
+.dl-ring { --dl-p: 0; position: relative; flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: conic-gradient(var(--dl-primary) calc(var(--dl-p) * 1%), #e9e4f3 0); }
+.dl-ring::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: var(--dl-surface); }
+.dl-ring[data-dl-state=done] { background: var(--dl-ok-bg); } .dl-ring[data-dl-state=done]::before { inset: 7px; border-radius: 0; background: var(--dl-ok); -webkit-mask: var(--dl-tick) center / contain no-repeat; mask: var(--dl-tick) center / contain no-repeat; animation: dl-pop calc(420ms * var(--dl-k)) var(--dl-spring-bouncy); }
+.dl-ring[data-dl-state=error] { background: var(--dl-bad-bg); } .dl-ring[data-dl-state=error]::before { display: none; }

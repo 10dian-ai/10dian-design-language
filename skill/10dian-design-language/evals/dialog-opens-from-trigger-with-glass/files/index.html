@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>项目</title>
+<style>
+  body { margin: 0; padding: 24px; background: #eeecf4; color: #2a2236; font: 15px/1.6 system-ui, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px; background: #fcfbfe; border-radius: 20px; }
+  header { display: flex; justify-content: space-between; align-items: center; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 18px 0; }
+  .card { padding: 18px; border: 1px solid #e9e5f0; border-radius: 16px; background: #fff; cursor: pointer; transition: border-color .16s; }
+  .card:hover { border-color: #d8d1e4; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #e9e5f0; border-radius: 14px; }
+  th, td { padding: 10px 14px; text-align: left; border-top: 1px solid #f1eef6; }
+  button { padding: 6px 12px; border: 1px solid #d8d1e4; border-radius: 10px; background: #fff; cursor: pointer; }
+  button.primary { background: #7461c8; border-color: #6450b9; color: #fff; }
+  dialog { width: min(520px, calc(100vw - 30px)); padding: 0; border: 1px solid #d7cfe0; border-radius: 18px; background: #fff; }
+  dialog[open] { animation: in .22s ease-out; }
+  dialog::backdrop { background: rgb(42 34 54 / 28%); backdrop-filter: blur(8px); }
+  @keyframes in { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+  .dialog-head, .dialog-foot { display: flex; justify-content: space-between; gap: 8px; padding: 16px 20px; }
+  .dialog-main { padding: 0 20px 8px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>项目</h1><button class="primary" id="create">新建</button></header>
+  <div class="cards">
+    <article class="card" data-name="相册"><h3>相册</h3><p>按日期整理的照片。</p></article>
+    <article class="card" data-name="自动化"><h3>自动化</h3><p>定时任务和触发器。</p></article>
+    <article class="card" data-name="设备"><h3>设备</h3><p>在线设备和同步记录。</p></article>
+  </div>
+  <table>
+    <thead><tr><th>名称</th><th>计划</th><th></th></tr></thead>
+    <tbody>
+      <tr><td>周报提醒</td><td>每周五 17:00</td><td><button class="edit" data-name="周报提醒">编辑</button></td></tr>
+      <tr><td>相册备份</td><td>每天 03:00</td><td><button class="edit" data-name="相册备份">编辑</button></td></tr>
+    </tbody>
+  </table>
+</main>
+<dialog id="dialog">
+  <div class="dialog-head"><h3 id="dialog-title"></h3><button id="dialog-close" aria-label="关闭">×</button></div>
+  <div class="dialog-main"><p>这里是内容。</p></div>
+  <div class="dialog-foot"><span></span><button class="primary" id="dialog-ok">好的</button></div>
+</dialog>
+<script>
+  const dialog = document.querySelector('#dialog')
+  function show(title) { document.querySelector('#dialog-title').textContent = title; dialog.showModal() }
+  document.querySelector('#create').addEventListener('click', () => show('新建项目'))
+  document.querySelectorAll('.edit').forEach(button => button.addEventListener('click', () => show('编辑「' + button.dataset.name + '」')))
+  document.querySelectorAll('.card').forEach(card => card.addEventListener('click', () => show(card.dataset.name)))
+  document.querySelector('#dialog-close').addEventListener('click', () => dialog.close())
+  document.querySelector('#dialog-ok').addEventListener('click', () => dialog.close())
+</script>
+</body>
+</html>

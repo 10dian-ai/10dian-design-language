@@ -1,0 +1,27 @@
+{
+  "_": "Example scenario for measure.mjs: it times the bundled sample page. For a real product set base to its address, point goto at its pages, and write the selectors of the things a person presses.",
+  "base": "",
+  "viewport": { "width": 1280, "height": 900 },
+  "network": "rtt120",
+  "requests": "^/api/",
+  "networks": { "slow": { "latency": 200, "up": 3, "down": 20 } },
+  "steps": [
+    {
+      "name": "保存设置：按钮打勾",
+      "goto": "../assets/demo.html",
+      "ready": "[data-act]",
+      "press": "[data-act]",
+      "done": "() => document.querySelector('[data-act]').dataset.dlState === 'done'"
+    },
+    {
+      "name": "下移：两行交换位置",
+      "press": "#ops .line:first-child [data-op=down]",
+      "done": "() => document.querySelector('#ops .line:nth-child(2) strong').textContent === '周报提醒'"
+    },
+    {
+      "name": "点卡片：详情打开",
+      "press": "#sec-cards .dl-lift",
+      "done": "() => document.querySelector('#dlg').open"
+    }
+  ]
+}

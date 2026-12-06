@@ -1,0 +1,76 @@
+/* 10dian design language: tokens.
+   Everything the rest of the language reads is declared here, so a product changes its feel in one place.
+   The colours are the default skin (lilac paper, wisteria for actions, sakura for "this one"); replace them freely.
+   The motion, light and glass values are the language itself; change them only on purpose. */
+:root {
+  color-scheme: light;
+
+  /* ---- Skin ---- */
+  --dl-canvas: #eeecf4; --dl-sheet: #fcfbfe; --dl-surface: #ffffff; --dl-wash: #f4f1fb;
+  --dl-ink: #2a2236; --dl-ink-soft: #4a4158; --dl-muted-base: #766d86;
+  --dl-border: #e9e5f0; --dl-border-strong: #d8d1e4;
+  --dl-primary: #7461c8; --dl-primary-hover: #6450b9; --dl-primary-ink: #55429c;
+  --dl-accent: #ee86ac; --dl-accent-ink: #c14f7b;
+  --dl-ok: #277750; --dl-ok-bg: #e5f4ec; --dl-bad: #b0405f; --dl-bad-bg: #fcebf0;
+  --dl-r-1: 10px; --dl-r-2: 14px; --dl-r-3: 16px; --dl-r-4: 20px;
+  --dl-font: 'Nunito', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  --dl-font-data: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+
+  /* ---- Motion ---- */
+  --dl-k: 1;                                   /* stretches every duration; 2.5 or 6 to study a movement in slow motion */
+  --dl-ease-out: cubic-bezier(.22, 1, .36, 1); /* things arriving */
+  --dl-ease-exit: cubic-bezier(.4, 0, .2, 1);  /* things leaving and returning; never bounces */
+  /* Springs as (duration, bounce). The cubic-bezier lines are the fallback where linear() is missing. */
+  --dl-spring-snappy: cubic-bezier(.22, 1, .36, 1); --dl-spring-snappy-t: 442ms;
+  --dl-spring: cubic-bezier(.34, 1.36, .64, 1); --dl-spring-t: 578ms;
+  --dl-spring-bouncy: cubic-bezier(.34, 1.56, .64, 1); --dl-spring-bouncy-t: 820ms;
+  --dl-press: .955; --dl-press-t: 70ms;        /* a pressed control sinks to 95.5% within one or two frames */
+  --dl-hover-t: 180ms; --dl-enter-t: 320ms; --dl-exit-t: 260ms;
+  --dl-wait-show: 150ms; --dl-wait-min: 350ms; /* read by feel.js: when a spinner appears, how long it stays at least */
+
+  /* ---- Light that follows the pointer ---- */
+  --dl-glow: .6;                               /* 0 to 1 */
+  --dl-lift: 1.018;                            /* how much a card grows while the pointer is on it */
+
+  /* ---- Glass ---- 0 is opaque paper, 1 the most see-through. One number drives all three materials. */
+  --dl-glass: .5;
+  --dl-paper: var(--dl-surface);                                                   /* rows, tables, fields: always solid */
+  --dl-panel: rgb(255 255 255 / calc(1 - var(--dl-glass) * .42));                  /* cards: let the ambient light through, no blur */
+  --dl-float: rgb(255 255 255 / calc(1 - var(--dl-glass) * .34));                  /* dialogs, toasts, bars: this plus the blur below */
+  --dl-float-filter: blur(calc(var(--dl-glass) * 36px)) saturate(calc(1 + var(--dl-glass) * .9)) brightness(calc(1 + var(--dl-glass) * .3));
+  --dl-sheen: inset 0 1px 0 rgb(255 255 255 / calc(var(--dl-glass) * .95));        /* the lit top edge of a pane of glass */
+  --dl-veil: rgb(42 34 54 / 34%);                                                  /* behind a dialog: dim only, never a blur */
+  --dl-muted: var(--dl-muted-base);
+  --dl-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .13 0 0 0 0 .21 1.6 0 0 0 -.62'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Real springs where the browser can draw them. Values come from scripts/spring.mjs. */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    /* duration 0.3s, bounce 0: settles in 442 ms, no overshoot */
+    --dl-spring-snappy: linear(0, 0.044, 0.1424, 0.2612, 0.3811, 0.492, 0.5896, 0.6724, 0.7412, 0.7972, 0.8421, 0.8779, 0.906, 0.928, 0.945, 0.9582, 0.9683, 0.976, 0.9819, 0.9864, 0.9898, 0.9923, 0.9943, 0.9957, 0.9968, 0.9976, 0.9982, 0.9987, 1);
+    /* duration 0.42s, bounce 0.18: settles in 578 ms, overshoot 1.1% */
+    --dl-spring: linear(0, 0.0402, 0.1358, 0.2575, 0.3859, 0.5089, 0.6195, 0.7144, 0.7928, 0.8554, 0.9039, 0.9402, 0.9666, 0.9849, 0.9971, 1.0047, 1.0089, 1.0107, 1.0111, 1.0105, 1.0093, 1.0079, 1.0065, 1.0052, 1.004, 1.003, 1.0021, 1.0015, 1);
+    /* duration 0.5s, bounce 0.3: settles in 820 ms, overshoot 4.6%. Only for small accents: a tick, a mascot's ear. */
+    --dl-spring-bouncy: linear(0, 0.0568, 0.1895, 0.3535, 0.5192, 0.6685, 0.7924, 0.8881, 0.957, 1.0026, 1.0296, 1.0427, 1.046, 1.0432, 1.0369, 1.0294, 1.0218, 1.015, 1.0093, 1.005, 1.0019, 0.9998, 0.9986, 0.998, 0.9979, 0.998, 0.9983, 0.9987, 1);
+  }
+}
+
+/* Secondary text darkens a little as surfaces get more see-through, so it keeps its contrast on tinted glass. */
+@supports (color: color-mix(in srgb, red, blue)) {
+  :root { --dl-muted: color-mix(in srgb, var(--dl-muted-base), var(--dl-ink) calc(var(--dl-glass) * 22%)); }
+}
+
+/* ---- Three strengths. The attribute goes on <html>; feel.js reads it too. ----
+   lite:     colour and fades only (also what "reduce motion" gets)
+   standard: light, lift, open-and-return, list movement; no tilt, no overshoot
+   rich:     everything (the default) */
+:root[data-dl-level=standard] { --dl-spring: var(--dl-spring-snappy); --dl-spring-t: var(--dl-spring-snappy-t); --dl-spring-bouncy: var(--dl-spring-snappy); --dl-spring-bouncy-t: var(--dl-spring-snappy-t); }
+:root[data-dl-level=lite] { --dl-press: 1; --dl-lift: 1; --dl-glow: 0; }
+
+/* ---- What the person asked their system for wins over every setting above. ---- */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dl-press: 1; --dl-lift: 1; --dl-glow: 0; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { :root { --dl-glass: 0 !important; } }
