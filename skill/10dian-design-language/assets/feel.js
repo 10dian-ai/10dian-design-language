@@ -197,12 +197,14 @@ export function flip(container, change) {
 }
 /** A row that has just been added unfolds to its height and fades in. Call it right after inserting the row. */
 export function grow(node) {
+  owned.add(node)
   if (still()) return
   const height = node.offsetHeight
   node.animate([{ height: '0px', opacity: 0, paddingTop: '0px', paddingBottom: '0px', overflow: 'hidden' }, { height: height + 'px', opacity: 1, overflow: 'hidden' }], { duration: cssNumber('--dl-enter-t', 320) * feel.k, easing: 'cubic-bezier(.22, 1, .36, 1)' })
 }
 /** A row folds away and is then removed from the page. Resolves when it is gone. */
 export async function shrink(node) {
+  owned.add(node)
   if (!still()) await node.animate([{ height: node.offsetHeight + 'px', opacity: 1, overflow: 'hidden' }, { height: '0px', opacity: 0, paddingTop: '0px', paddingBottom: '0px', overflow: 'hidden' }], { duration: cssNumber('--dl-exit-t', 260) * feel.k, easing: 'cubic-bezier(.4, 0, .2, 1)' }).finished.catch(() => {})
   node.remove()
 }
@@ -234,7 +236,7 @@ const escapeHtml = text => String(text).replace(/[&<>"]/g, mark => ({ '&': '&amp
 /* ---------- Notes ---------- */
 /** A small note that opens out of the control it is about and goes back into it. Returns the note; press it to dismiss. */
 export function popOut(anchor, html, { life = 4200, className = 'dl-bubble dl-glass' } = {}) {
-  const node = document.createElement('div'); node.className = className; node.setAttribute('role', 'status'); node.innerHTML = html; document.body.append(node)
+  const node = document.createElement('div'); node.className = className; node.setAttribute('role', 'status'); node.innerHTML = html; owned.add(node); document.body.append(node)
   const rect = anchor.getBoundingClientRect(), width = node.offsetWidth, height = node.offsetHeight
   const left = Math.max(8, Math.min(innerWidth - width - 8, rect.left + rect.width / 2 - width / 2)), below = rect.bottom + 8 + height < innerHeight, top = below ? rect.bottom + 8 : rect.top - 8 - height
   node.style.left = left + 'px'; node.style.top = top + 'px'
@@ -249,7 +251,7 @@ export function popOut(anchor, html, { life = 4200, className = 'dl-bubble dl-gl
 /** A toast in the corner, for results that have no place of their own on the page. options.action adds a button (e.g. 撤销). */
 export function toast(text, { action, onAction, life = 3200, container = document.querySelector('.dl-toasts') } = {}) {
   if (!container) { container = document.createElement('div'); container.className = 'dl-toasts'; container.setAttribute('aria-live', 'polite'); document.body.append(container) }
-  const node = document.createElement('div'); node.className = 'dl-toast dl-glass'; node.append(text)
+  const node = document.createElement('div'); node.className = 'dl-toast dl-glass'; node.append(text); owned.add(node)
   let gone = false
   const dismiss = () => { if (gone) return; gone = true; const end = () => node.remove(); still() ? end() : node.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateX(16px)' }], { duration: 180 * feel.k, easing: 'cubic-bezier(.4, 0, .2, 1)' }).finished.then(end, end) }
   if (action) { const button = document.createElement('button'); button.textContent = action; button.onclick = () => { onAction?.(); dismiss() }; node.append(button) }
@@ -303,4 +305,125 @@ export function dropZone(zone, onFiles) {
   const drop = event => { if (!carries(event)) return; event.preventDefault(); depth = 0; zone.classList.remove('dl-over'); onFiles([...event.dataTransfer.files], event) }
   addEventListener('dragenter', enter); addEventListener('dragover', over); addEventListener('dragleave', leave); addEventListener('drop', drop)
   return () => { removeEventListener('dragenter', enter); removeEventListener('dragover', over); removeEventListener('dragleave', leave); removeEventListener('drop', drop); zone.classList.remove('dl-over') }
+}
+
+/* ---------- Rule nine: nothing changes in a single frame ---------- */
+const owned = new WeakSet()
+/** Say that something else animates this node's arrival or departure, so that continuity() leaves it alone. */
+export const own = node => { owned.add(node) }
+const TABLE_PART = /^(TABLE|THEAD|TBODY|TFOOT|TR|TD|TH|COLGROUP|COL)$/, NOT_SHOWN = /^(SCRIPT|STYLE|LINK|TEMPLATE|META|TITLE|NOSCRIPT)$/
+const HEAVY = 'iframe, video, audio, canvas, object, embed'
+/**
+ * Watch everything under `scope` and give every change a short course of its own, whoever made it and however
+ * (a framework's conditional, a list that got shorter, data that arrived, a tab):
+ *   - what is added fades and settles in;
+ *   - what is removed stays as a picture of itself for a moment and fades out where it was, so old and new cross;
+ *   - the container whose height changed by it glides from the old height to the new one;
+ *   - text that changed in place comes back up softly (not while it keeps changing).
+ * Left alone: dialogs, anything passed to own(), anything inside [data-dl-own], elements whose class says a
+ * framework transition is running (-enter- / -leave-), and whatever `self` matches. A flood of changes gets one fade
+ * per container. With less motion asked for only the fades remain. Returns a function that stops it.
+ *
+ * How the old place of a removed element is known: the browser reports a change after it happened but before it
+ * is painted. In that moment the new elements are hidden and the removed ones put back, which is the page as it
+ * was; it is measured, and everything is set right again. Nothing of this is ever painted.
+ */
+export function continuity(scope = document.body, { self = '', quiet = '', flood = 36 } = {}) {
+  const SELF = ['.dl-ghost, .dl-bubble, .dl-toast, .dl-toasts, .dl-drop-veil, dialog, [data-dl-own]', self].filter(Boolean).join(', ')
+  const QUIET = ['[data-dl-own], .dl-ring, .dl-ghost, pre, code, textarea, [contenteditable]', quiet].filter(Boolean).join(', ')
+  const pulsedAt = new WeakMap()
+  scope.classList.add('dl-flow')                       // feel.css: colours, borders, shadows and opacity ease inside it
+  const skip = (node, parent) => NOT_SHOWN.test(node.tagName) || owned.has(node) || node.matches(SELF)
+    || !!parent?.closest('[data-dl-own], .dl-ghost') || /-(enter|leave)-/.test(typeof node.className === 'string' ? node.className : '')
+  const pulse = (node, from = 0.35) => {
+    const now = performance.now(), last = pulsedAt.get(node) ?? -1e9
+    pulsedAt.set(node, now)
+    if (now - last > 700) node.animate([{ opacity: from }, { opacity: 1 }], { duration: 240 * feel.k, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+  }
+  const anchorOf = at => at.before?.parentNode === at.parent ? at.before : at.after?.parentNode === at.parent ? at.after.nextSibling : null
+  function settle(records) {
+    const added = new Map(), removed = new Map(), texts = new Set(), styles = new Map()
+    for (const record of records) {
+      const parent = record.target
+      if (record.type === 'characterData') { if (parent.parentElement) texts.add(parent.parentElement); continue }
+      if (!(parent instanceof Element)) continue
+      for (const node of record.removedNodes) {
+        if (!(node instanceof HTMLElement)) continue
+        if (node instanceof HTMLStyleElement) { styles.set(parent, [...styles.get(parent) ?? [], node]); continue }
+        if (added.has(node)) added.delete(node); else removed.set(node, { parent, before: record.nextSibling, after: record.previousSibling })
+      }
+      for (const node of record.addedNodes) {
+        if (node.nodeType === 3) { if (node.nodeValue?.trim()) texts.add(parent); continue }
+        if (!(node instanceof HTMLElement)) continue
+        if (removed.has(node)) removed.delete(node); else added.set(node, parent)     // taken out and put back: a move, not a change
+      }
+    }
+    for (const [node, parent] of added) if (!node.isConnected || skip(node, parent)) added.delete(node)
+    for (const [node, at] of removed) if (node.isConnected || !at.parent.isConnected || skip(node, at.parent)) removed.delete(node)
+    for (const node of [...added.keys()]) for (let up = node.parentElement; up; up = up.parentElement) if (added.has(up)) { added.delete(node); break }
+    if (!added.size && !removed.size && !texts.size) return
+    const quietly = still(), k = feel.k
+    if (added.size + removed.size > flood) {
+      for (const parent of new Set([...added.values(), ...[...removed.values()].map(at => at.parent)])) if (parent.isConnected) pulse(parent, 0.3)
+      return
+    }
+    // The page as it was: new elements hidden, removed ones back in their places. Measured, then undone.
+    const ghosts = [...removed].filter(([node, at]) => !TABLE_PART.test(node.tagName) && !TABLE_PART.test(at.parent.tagName) && !node.matches(HEAVY) && !node.querySelector(HEAVY))
+    const parents = new Set([...added.values(), ...ghosts.map(([, at]) => at.parent)])
+    const heights = new Map(), places = []
+    const hidden = [...added.keys()].map(node => [node, node.style.display])
+    for (const [node] of hidden) node.style.display = 'none'
+    for (const [node, at] of [...ghosts].reverse()) at.parent.insertBefore(node, anchorOf(at))
+    for (const [node] of ghosts) places.push({ rect: node.getBoundingClientRect(), width: node.offsetWidth, height: node.offsetHeight })
+    for (const parent of parents) heights.set(parent, parent.offsetHeight)
+    for (const [node] of ghosts) node.remove()
+    for (const [node, display] of hidden) node.style.display = display
+    // What was removed stays as a picture of itself, out of the flow, exactly where it was, and fades.
+    const pictures = []
+    ghosts.forEach(([node, at], index) => {
+      const { rect, width, height } = places[index]
+      if (width < 1 || height < 1 || rect.bottom < -80 || rect.top > innerHeight + 80) return
+      const ghost = node.cloneNode(true), fields = node.querySelectorAll('input, textarea, select')
+      ghost.querySelectorAll('input, textarea, select').forEach((field, i) => { const source = fields[i]; if (source) { field.value = source.value; field.checked = source.checked } })
+      for (const part of [ghost, ...ghost.querySelectorAll('[id], [name], [autofocus], dialog, [popover]')]) { if (part !== ghost && part.matches('dialog, [popover]')) { part.remove(); continue } part.removeAttribute('id'); part.removeAttribute('name'); part.removeAttribute('autofocus') }
+      for (const sheet of styles.get(at.parent) ?? []) ghost.append(sheet.cloneNode(true))
+      ghost.classList.add('dl-ghost'); ghost.setAttribute('aria-hidden', 'true'); ghost.inert = true
+      Object.assign(ghost.style, { position: 'absolute', left: '0', top: '0', width: width + 'px', height: height + 'px', margin: '0', boxSizing: 'border-box', pointerEvents: 'none' })
+      at.parent.insertBefore(ghost, anchorOf(at))
+      pictures.push({ ghost, rect })
+    })
+    const offsets = pictures.map(({ ghost }) => ghost.getBoundingClientRect())
+    pictures.forEach(({ ghost, rect }, index) => {
+      ghost.style.translate = `${rect.left - offsets[index].left}px ${rect.top - offsets[index].top}px`
+      const end = () => ghost.remove()
+      ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: (quietly ? 120 : 170) * k, easing: 'ease-out', fill: 'forwards' }).finished.then(end, end)
+    })
+    // The innermost container whose height changed glides to the new height; what is around it follows by itself.
+    if (!quietly) for (const parent of parents) {
+      if (!parent.isConnected || parent === scope || parent === document.body || TABLE_PART.test(parent.tagName)) continue
+      if ([...parents].some(other => other !== parent && parent.contains(other))) continue
+      const from = heights.get(parent) ?? 0, to = parent.offsetHeight
+      if (Math.abs(to - from) < 2 || (from < 2 && to < 2)) continue
+      parent.animate([{ height: from + 'px', overflow: 'clip' }, { height: to + 'px', overflow: 'clip' }], { duration: Math.min(440, 220 + Math.abs(to - from) * 0.3) * k, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+    }
+    // What is new fades and settles in. Small things grow a little, large ones rise a little.
+    for (const node of added.keys()) {
+      const table = TABLE_PART.test(node.tagName), high = node.offsetHeight
+      if (!high && !node.offsetWidth) continue
+      const frames = quietly || table ? [{ opacity: table ? 0.2 : 0 }, { opacity: 1 }] : high < 48 ? [{ opacity: 0, scale: '.94' }, { opacity: 1, scale: '1' }] : [{ opacity: 0, translate: '0 6px' }, { opacity: 1, translate: '0 0' }]
+      node.animate(frames, { duration: (quietly ? 160 : 260) * k, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+    }
+    let pulses = 0
+    for (const element of texts) {
+      if (pulses >= 14) break
+      if (!element.isConnected || element.closest(QUIET) || [...added.keys()].some(node => node.contains(element))) continue
+      pulse(element); pulses++
+    }
+  }
+  const observer = new MutationObserver((records) => {
+    try { settle(records) } catch { /* A nicety must never break the page: the change simply shows as it is. */ }
+    observer.takeRecords()                               // what settle() itself put in and took out
+  })
+  observer.observe(scope, { childList: true, subtree: true, characterData: true })
+  return () => { observer.disconnect(); scope.classList.remove('dl-flow') }
 }

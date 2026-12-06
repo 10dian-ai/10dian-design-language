@@ -4,7 +4,7 @@
 
 它是从一次真实的后台改造里量出来的，所以每一条都能量、能验收。版本 0.1，2026-12-06。
 
-## 八条规则
+## 九条规则
 
 1. **先回应，再等待。** 按下的下一帧就有变化；只有被按的那个控件表示「正在处理」；能先变的状态先变。
 2. **从哪来，回哪去。** 凡是按了会出现新东西的地方，新东西都从被按的元素里长出来，关掉原路缩回。没有例外。
@@ -14,6 +14,7 @@
 6. **随时能打断，也能关掉。** 不让人等动画；三档强度；尊重系统设置。
 7. **等待要看得见进度。** 上传有百分比；东西一放下就出现在列表里。
 8. **玻璃只用在浮起来的东西上。** 内容是纸，卡片是厚玻璃，弹窗和提示才是会模糊的玻璃。
+9. **任何变化都要有过程。** 页面上的东西不在一帧之内出现、消失或变高变矮：新的淡入落定，旧的原位淡出，容器滑到新高度，换页交叠。没有例外。
 
 完整的说明、理由和出处在 [docs/design-language.md](docs/design-language.md)。
 
@@ -21,10 +22,10 @@
 
 | 路径 | 是什么 |
 |---|---|
-| `docs/design-language.md` | 设计语言全文：怎么量、八条规则、参数、材质、性能预算、验收清单、来源 |
+| `docs/design-language.md` | 设计语言全文：怎么量、九条规则、参数、材质、性能预算、验收清单、来源 |
 | `skill/10dian-design-language/` | 给编码助手用的 skill，也是所有代码的家 |
 | `skill/10dian-design-language/assets/` | `tokens.css`（参数）、`feel.css`（样式）、`feel.js`（行为），没有依赖；`demo.html` 是把它们拼在一起的样板页 |
-| `skill/10dian-design-language/scripts/` | `spring.mjs` 算弹簧曲线；`audit.mjs` 读源码做审计；`measure.mjs` 在浏览器里量等待；`build-demo.mjs` 和 `check-demo.mjs` 生成并检查样板页 |
+| `skill/10dian-design-language/scripts/` | `spring.mjs` 算弹簧曲线；`audit.mjs` 读源码做审计；`measure.mjs` 在浏览器里量等待；`abrupt-probe.js` 数一帧之内出现或消失的元素；`build-demo.mjs` 和 `check-demo.mjs` 生成并检查样板页 |
 | `skill/10dian-design-language/references/` | 规则、参数、落地写法、审计流程、来源 |
 | `skill/10dian-design-language/evals/` | 三个测试用例，用来检验 skill 好不好用 |
 | `dist/10dian-design-language.skill` | 打包好的 skill |

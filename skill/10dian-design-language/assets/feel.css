@@ -115,3 +115,14 @@ tr.dl-row.dl-on > td { background-image: radial-gradient(300px circle at var(--d
 .dl-ring::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: var(--dl-surface); }
 .dl-ring[data-dl-state=done] { background: var(--dl-ok-bg); } .dl-ring[data-dl-state=done]::before { inset: 7px; border-radius: 0; background: var(--dl-ok); -webkit-mask: var(--dl-tick) center / contain no-repeat; mask: var(--dl-tick) center / contain no-repeat; animation: dl-pop calc(420ms * var(--dl-k)) var(--dl-spring-bouncy); }
 .dl-ring[data-dl-state=error] { background: var(--dl-bad-bg); } .dl-ring[data-dl-state=error]::before { display: none; }
+
+/* ============ Rule nine: nothing changes in a single frame ============ */
+/* Elements that come, go or change size are continuity()'s (feel.js). This is the rest: inside .dl-flow (set by
+   continuity on its scope) a colour, border, shadow or opacity that changes because a class or a state did never
+   switches at once. Zero specificity, so every rule that sets a transition of its own still wins. */
+:where(.dl-flow) :where(*, *::before, *::after) {
+  transition: color .16s ease, background-color .16s ease, border-color .16s ease, box-shadow .16s ease, opacity .16s ease, outline-color .16s ease;
+}
+/* The picture of something that was just removed: above what replaces it, never in the way. */
+.dl-ghost { z-index: 2; pointer-events: none !important; user-select: none; }
+.dl-ghost, .dl-ghost * { animation-play-state: paused !important; }
