@@ -25,9 +25,9 @@
 |---|---|
 | `trackPress()` | 记住每次按下落在哪里。`openFrom` 靠它知道从哪里长出来。启动时调用一次 |
 | `originOf(target?)` | 一次按下属于哪个控件（按钮、链接、带 `data-dl-opens` 的元素）。默认用最近一次按下 |
-| `pointerLight({ card, row, group, skip })` | 跟随光标的光。参数是选择器；返回一个取消函数 |
+| `pointerLight({ card, row, group, skip })` | 跟随光标的光。参数是选择器；返回一个取消函数。它在元素里放一个预先画好的光点（`.dl-glow`，卡片另有 `.dl-edge`），每帧只移动光点 |
 | `openFrom(dialog, trigger?, { content, modal })` | 打开，并让它从 `trigger` 长出来。`trigger` 默认是最近按下的控件 |
-| `closeTo(dialog, returnValue?)` | 关闭，缩回它来的地方。返回一个在关完以后完成的 Promise |
+| `closeTo(dialog, returnValue?)` | 关闭，缩回它来的地方。返回一个在关完以后完成的 Promise。先调用它、再改弹窗显示的内容：它会先固定住弹窗的尺寸 |
 | `bindDialog(dialog)` | 把 Esc、点遮罩、点 `[data-dl-close]` 都接到 `closeTo` |
 | `flip(container, change)` | 执行 `change`（增、删、调顺序），让每个子元素从旧位置滑到新位置 |
 | `grow(node)` / `shrink(node)` | 一行展开出现 / 收起并移除 |
@@ -135,7 +135,23 @@ watch(() => props.open, async open => {
 
 列表的增删和排序也可以用 Vue 自带的 `<TransitionGroup>`，效果和 `flip` / `grow` / `shrink` 一样。两种只选一种，不要叠在同一个列表上。
 
-页面之间的跳转（列表里的一行变成详情页的标题）用浏览器的视图过渡。Nuxt 有开关（`experimental.viewTransition`）。不支持的浏览器照常跳转。
+弹窗关闭时，页面常常同时清掉它显示的东西（`deleteTarget = null` 一类）。在 `flush: 'pre'` 的侦听器里、内容更新之前就固定住弹窗的尺寸（`closeTo` 在静止时会自己固定；在框架里，更新内容和调用 `closeTo` 的先后由框架决定，所以要提前），这样收回途中弹窗不会先跳成另一个大小。
+
+页面之间的跳转不要用视图过渡（Nuxt 的 `experimental.viewTransition`）：它在新页准备好之前冻住画面，见规则十。做法是给 `<NuxtPage>` 一个 JS 过渡，并让每页有一个自己的盒子：
+
+```vue
+<!-- components/PageView.vue：顶层和有子页面的父页面都用它代替 <NuxtPage /> -->
+<template>
+  <NuxtPage v-slot="{ Component }" :transition="pageTransition">
+    <div class="page"><div class="page-inner"><component :is="Component" /></div></div>
+  </NuxtPage>
+</template>
+```
+
+- `pageTransition` 是 `{ css: false, onBeforeLeave, onLeave, onBeforeEnter, onEnter, ... }`。离开的页在 `onBeforeLeave` 里固定在当时的位置（`position: fixed` 加它的 left/top/width），所以新页设滚动位置时它不会跟着动；在 `onLeave` 里淡出（单关键帧 `[{ opacity: 0 }]`，从变暗到哪儿就从哪儿开始），结束时清掉它身上的样式（保活的页面会以同一个元素回来）。
+- 新页在 `onBeforeEnter` 里先设成透明，在 `onEnter` 里设好滚动位置再进场：从页面里被按的行、卡片打开的，用和弹窗同一套容器变换从它长出来（`.page` 是表面，`.page-inner` 是里面反向缩放的内容）；返回到打开它的那一页时，离开的页在上面缩回那一行；其余的升起 8 px 并淡入。
+- 在 `router.beforeEach` 里决定是哪一种，并让离开的页立刻变暗：这是按下以后的第一个回应，Nuxt 的 navigation-repaint 会让它先画到屏幕上，再开始画新页。有嵌套页面时，换掉的是路由记录里第一个变了的那一层。
+- 滚动由过渡负责：`router.options.ts` 的 `scrollBehavior` 对已经处理过的跳转返回 `false`，否则 Nuxt 会等过渡结束再滚动，页面在最后又跳一下。
 
 ## 5. React
 
@@ -172,13 +188,16 @@ function Dialog({ open, onClose, children }) {
 5. **玻璃套玻璃。** 带背景模糊的元素里面再放一个带背景模糊的元素，里层只能透到外层为止。
 6. **卡片静止时带着变换。** 文字会变糊。只在光标在上面时加变换。
 7. **入口比弹窗宽。** 整行作为起点会让弹窗先横向缩小再长高，很怪。取被按的那一段。
-8. **打开到一半时量位置。** 这时量到的是变形中的框。先读出当前的变形，取消动画，再量它静止的位置，然后从读出的变形开始往回播。`closeTo` 已经这样做了。
+8. **打开到一半时量位置。** 这时量到的是变形中的框。按动画的当前时间算出现在的进度，从那里算一条回去的路，不重新量。`closeTo` 已经这样做了。
 9. **内容卸载得太早。** 框架在关闭的那一刻就把弹窗的内容拿掉，收回的动画就只剩一个空框。等 `closeTo` 完成以后再卸载。
 10. **悬停的位移和按下的缩放打架。** 两者都写在 `transform` 上会互相覆盖。悬停用 `transform`，按下用单独的 `scale` 属性。
 11. **转圈一闪而过，或者按钮宽度跳一下。** 转圈延迟 150 ms 再出现、至少停 350 ms；开始等待时把按钮当前的宽度锁成最小宽度。
 12. **每次指针移动都重新量所有卡片。** 位置缓存起来，滚动和窗口尺寸变化时才作废；一帧最多算一次。
 13. **本地双击打开页面时脚本不执行。** 浏览器不从 `file://` 加载模块脚本。样板页因此是把代码内联进去的，用 `scripts/build-demo.mjs` 生成。
-14. **表格行画不出光。** `<tr>` 上的伪元素不可靠。让单元格来画，位置固定在视口上，并且只给光标所在的那一行画。
+14. **表格行画不出光。** `<tr>` 放不下光点。在表格外面放一个光点盖在光标所在的那一行上（`position: fixed`，宽度不超过表格自己的盒子）；表格在弹窗里时放进弹窗，否则会被弹窗盖住。
 15. **回弹在「标准」档还在。** 从脚本里改过弹簧以后，行内样式会盖住档位的规则。`feel.js` 在切换档位时会重新写一次。
 
 > 用脚本读时长变量（`--dl-exit-t` 这类）时要认单位：构建工具会把 `260ms` 改写成 `.26s`，直接 `parseFloat` 会得到 0.26 毫秒，动作一瞬间就结束。`feel.js` 的 `cssNumber()` 已经这样处理；自己写的读取也要这样。
+16. **点下去顿一下。** 用视图过渡换页（画面冻住）、主线程逐帧画大动作（主线程一忙就掉帧）、每帧写会被继承的 CSS 变量（整棵子树重算样式）、点击过程中读计算样式（强制重算）。见规则十。
+17. **飞行途中表面变了尺寸。** 路径是按出发时的尺寸算的。表面在飞的时候，`continuity()` 不处理它里面的变化；弹窗关闭前先固定住高度。否则终点会偏几十像素。
+18. **往元素里放东西打乱了 `:last-child`。** 光点放在元素的最前面（`prepend`），因为 `:last-child` 比 `:first-child` 常用；放之前查一下项目里有没有针对这些元素第一个子元素的样式。

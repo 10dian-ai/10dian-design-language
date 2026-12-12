@@ -23,7 +23,7 @@
 | [Emil Kowalski · 动效规范](https://github.com/emilkowalski/skills/blob/main/skills/review-animations/STANDARDS.md) | 规则五：按下 100 到 160 ms；不从 0 开始放大；界面上不用缓入；高频操作不加动画；悬停的位移只在有鼠标的设备上启用 |
 | [Linear 为什么快](https://performance.dev/how-is-linear-so-fast-a-technical-breakdown) | 规则一：先改本地，再同步服务器 |
 | [Chrome · Interactive Content Reveal](https://developer.chrome.com/docs/modern-web-guidance/guides/ui-behaviors/interactive-content-reveal) | 规则三的实现：脚本只写坐标，光由渐变画，边缘那一圈用遮罩抠出来 |
-| [web.dev · 同文档视图过渡成为 Baseline](https://web.dev/blog/same-document-view-transitions-are-now-baseline-newly-available) | 页面之间的跳转可以用视图过渡 |
+| [web.dev · 同文档视图过渡成为 Baseline](https://web.dev/blog/same-document-view-transitions-are-now-baseline-newly-available) | 视图过渡在新页准备好之前冻住画面，所以换页不用它（规则十） |
 | [迈从 M HUB 网页驱动的公开镜像](https://github.com/tri2820/mchose-hub) | 规则五的参照：卡片悬停放大到 102%、0.4 秒；出现类的动效从 70% 到 85% 起步；时长集中在 0.2、0.3、0.5 秒；卡片用 16 到 20 px 的背景模糊 |
 | 微软 Fluent 的「显现高光」 | 规则三：靠近光标的边框被照亮，包括相邻的元素 |
 

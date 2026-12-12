@@ -7,10 +7,18 @@ const media = query => typeof matchMedia === 'function' ? matchMedia(query) : { 
 const reduce = media('(prefers-reduced-motion: reduce)')
 const finePointer = media('(hover: hover) and (pointer: fine)')
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-// A duration token in milliseconds. A build may rewrite `260ms` as `.26s`, so the unit is read, not assumed.
+// A token, read from CSS once and kept: reading a computed style in the middle of a click makes the browser work out
+// every style first (rule ten). Read again when <html>'s own style or level changes. A duration is in milliseconds; a
+// build may rewrite `260ms` as `.26s`, so the unit is read, not assumed.
+const tokens = new Map()
+let tokenWatch = null
 const cssNumber = (name, fallback) => {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim(), value = parseFloat(raw)
-  return !Number.isFinite(value) ? fallback : /ms$/i.test(raw) ? value : /s$/i.test(raw) ? value * 1000 : value
+  if (!tokenWatch && typeof MutationObserver === 'function') { tokenWatch = new MutationObserver(() => tokens.clear()); tokenWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-dl-level'] }) }
+  if (tokens.has(name)) return tokens.get(name)
+  const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim(), number = parseFloat(raw)
+  const value = !Number.isFinite(number) ? fallback : /ms$/i.test(raw) ? number : /s$/i.test(raw) ? number * 1000 : number
+  tokens.set(name, value)
+  return value
 }
 
 /** Runtime settings. level: 'lite' | 'standard' | 'rich'. tilt: degrees a card leans towards the pointer (0 to 10). */
@@ -74,10 +82,14 @@ export function originOf(target = press.target) {
 // A container transform, the same on every device. The surface that opens IS the pressed thing in its first frame
 // (its place, its size, its face), grows into the dialog, and on the way back shrinks until it IS the pressed thing
 // again; only then is the real one shown. The surface is solid all the way: it never fades in beside the button or
-// fades out near it. `at` runs from 0 (the pressed thing) to 1 (the dialog) and everything drawn is a function of
-// `at` alone, so the way back is the way out, and turning round half-way needs nothing special. It is drawn here,
-// frame by frame, with no browser easing or transition feature in between, so every browser shows the same thing.
-const morphs = new WeakMap()
+// fades out near it. Everything drawn is a function of one number, `at` (0: the pressed thing, 1: at rest), so the
+// way back is the way out, and turning round half-way needs nothing special.
+// The path is worked out here once, as keyframes, and the compositor plays it (rule ten): from frame to frame only
+// transform and opacity change, so it keeps moving while the main thread is busy with what was just opened. The
+// surface grows by two scales, its width's and its height's; what is inside is scaled back by their ratio, so nothing
+// is ever squeezed; a second, small animation keeps its corners round. Being keyframes worked out here, it is the same
+// in every browser.
+const flights = new WeakMap(), flying = new Set()
 const within = value => Math.min(1, Math.max(0, value))
 const easeInOut = share => share < 0.5 ? 4 * share ** 3 : 1 - (-2 * share + 2) ** 3 / 2
 function boxOf(node) {
@@ -89,66 +101,100 @@ const FACE_STYLES = ['backgroundColor', 'backgroundImage', 'backgroundSize', 'ba
   'borderTopStyle', 'borderRightStyle', 'borderBottomStyle', 'borderLeftStyle', 'borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor', 'borderTopLeftRadius', 'borderTopRightRadius',
   'borderBottomLeftRadius', 'borderBottomRightRadius', 'color', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'textAlign', 'textTransform', 'whiteSpace', 'paddingTop', 'paddingRight',
   'paddingBottom', 'paddingLeft', 'display', 'flexDirection', 'alignItems', 'justifyContent', 'gap', 'boxShadow']
-/** A picture of `source` to lay over a surface that starts out as it: a copy that carries its own look, scaled so that on screen it is `source` exactly while the surface is scaled by `scale`. */
-function faceOf(source, box, scale) {
+/**
+ * A picture of `source` to lay over a surface that starts out as it: a copy that carries its own look. It rides above
+ * the surface in the top layer, not inside it: inside, it would have to be scaled up as much as the surface is scaled
+ * down, and the browser would draw it that large.
+ */
+function faceOf(source, box) {
   const look = getComputedStyle(source), part = /^(TR|TD|TH|TBODY|THEAD|TABLE)$/.test(source.tagName)
   const face = part ? document.createElement('div') : source.cloneNode(true)      // a table row cannot live outside its table: a plain block in its colour
   for (const name of FACE_STYLES) face.style[name] = look[name]
   if (part) { face.style.display = 'block'; face.style.backgroundColor = getComputedStyle(source.querySelector('td, th') ?? source).backgroundColor }
-  for (const item of [face, ...face.querySelectorAll('[id], [name], [data-dl-opened], [data-dl-state]')]) for (const name of ['id', 'name', 'data-dl-opened', 'data-dl-state', 'disabled']) item.removeAttribute(name)
-  face.classList.add('dl-face'); face.setAttribute('aria-hidden', 'true'); face.inert = true
-  Object.assign(face.style, { position: 'absolute', left: '0', top: '0', width: box.width + 'px', height: box.height + 'px', margin: '0', boxSizing: 'border-box', transformOrigin: '0 0', transform: `scale(${1 / scale})`, scale: 'none', translate: 'none', transition: 'none', animation: 'none', pointerEvents: 'none', zIndex: '9', opacity: '1' })
+  for (const item of [face, ...face.querySelectorAll('[id], [name], [data-dl-opened], [data-dl-state], .dl-glow, .dl-edge')]) {
+    if (item !== face && item.matches('.dl-glow, .dl-edge')) { item.remove(); continue }
+    for (const name of ['id', 'name', 'data-dl-opened', 'data-dl-state', 'disabled']) item.removeAttribute(name)
+  }
+  face.classList.add('dl-face'); face.classList.remove('dl-pressed', 'dl-lit', 'dl-tracking', 'dl-on', 'dl-near'); face.setAttribute('aria-hidden', 'true'); face.inert = true
+  Object.assign(face.style, { position: 'fixed', inset: 'auto', left: '0', top: '0', width: box.width + 'px', height: box.height + 'px', maxWidth: 'none', maxHeight: 'none', margin: '0', overflow: 'hidden', boxSizing: 'border-box', transformOrigin: '0 0', transform: `translate(${box.left}px, ${box.top}px)`, scale: 'none', translate: 'none', rotate: 'none', transition: 'none', animation: 'none', pointerEvents: 'none', zIndex: '2147483000', opacity: '1' })
   owned.add(face)
+  document.body.append(face)
+  if (typeof face.showPopover === 'function') { face.popover = 'manual'; try { face.showPopover() } catch { /* a fixed box instead */ } }   // above the dialog too
   return face
 }
-/** Where the surface rests and how its start (lying exactly over `state.from`) differs from that. Leaves it at rest. */
-function measure(surface, state) {
-  const style = surface.style
-  style.transform = style.height = style.borderRadius = ''
-  const rest = surface.getBoundingClientRect(), high = surface.offsetHeight, round = parseFloat(getComputedStyle(surface).borderTopLeftRadius) || 0
-  // One scale for both directions, so nothing inside is ever squeezed: widths match by scale, heights by the box's own height.
-  const scale = Math.min(4, Math.max(0.04, state.from.width / (rest.width || 1))), low = Math.max(1, state.from.height / scale)
-  style.height = low + 'px'                       // the layout decides where a box this low lies (a centred dialog moves down)
-  const start = surface.getBoundingClientRect()
-  style.height = ''
-  state.geo = { x: state.from.left - start.left, y: state.from.top - start.top, scale, low, high, round }
+/** A surface at rest, measured: where it lies and where, inside it, its parts lie. */
+function flightOf(outer, from) {
+  const rect = outer.getBoundingClientRect()
+  const rest = { left: rect.left, top: rect.top, width: rect.width || 1, height: rect.height || 1, radius: parseFloat(getComputedStyle(outer).borderTopLeftRadius) || 0 }
+  const parts = [...outer.children].filter(node => node instanceof HTMLElement && !node.classList.contains('dl-face'))
+  const origins = parts.map((part) => { const box = part.getBoundingClientRect(); return `${rest.left - box.left}px ${rest.top - box.top}px` })
+  return { outer, parts, origins, rest, from, source: null, face: null, motion: [], at0: 0, at1: 0, span: 0, curve: share => share, closing: null }
 }
-function paint(surface, state) {
-  const geo = state.geo, at = state.at, back = 1 - at, style = surface.style
-  style.transform = `translate(${geo.x * back}px, ${geo.y * back}px) scale(${geo.scale + (1 - geo.scale) * at})`
-  style.height = Math.max(1, geo.low + (geo.high - geo.low) * at) + 'px'
-  style.borderRadius = Math.max(0, state.from.radius / geo.scale * back + geo.round * at) + 'px'
-  // The pressed thing's face gives way to the content while the surface is still close to it.
-  const content = String(within((at - 0.12) / 0.45)), face = String(within(1 - at / 0.3))
-  for (const part of surface.children) part.style.opacity = part === state.face ? face : content
+/** Where the surface is now, on its way. */
+function flightAt(flight) {
+  const lead = flight.motion[0]
+  if (!lead || lead.playState === 'idle') return flight.at1
+  const share = flight.span > 0 ? within(Number(lead.currentTime ?? 0) / flight.span) : 1
+  return flight.at0 + (flight.at1 - flight.at0) * flight.curve(share)
 }
-/** Get the surface ready to be drawn frame by frame (nothing of its own may ease in between), or let it go again. */
-function hold(surface, state, on) {
-  const style = surface.style
-  Object.assign(style, on ? { transformOrigin: '0 0', overflow: 'hidden', willChange: 'transform, height', transition: 'none' } : { transformOrigin: '', overflow: '', willChange: '', transition: '', transform: '', height: '', borderRadius: '' })
-  if (!on) { state.face?.remove(); state.face = null }
-  for (const part of surface.children) { part.style.transition = on ? 'none' : ''; if (!on) part.style.opacity = '' }
+/** Hold the surface for the compositor, or let it go again. While held, changes inside it are part of its movement: continuity() leaves them alone. */
+function hold(flight, on) {
+  if (on) flying.add(flight.outer); else flying.delete(flight.outer)
+  const style = flight.outer.style
+  style.transformOrigin = on ? '0 0' : ''; style.overflow = on ? 'hidden' : ''; style.transition = on ? 'none' : ''
+  flight.parts.forEach((part, index) => { part.style.transformOrigin = on ? flight.origins[index] : ''; part.style.transition = on ? 'none' : '' })
+  if (!on) { for (const animation of flight.motion) animation.cancel(); flight.motion = []; flight.face?.remove(); flight.face = null }
 }
-/** Move `state.at` to 0 or 1 over `ms`, drawing every frame. The first frame drawn is the one it starts from. */
-function travel(surface, state, to, ms, ease, arrived) {
-  cancelAnimationFrame(state.frame)
-  const start = state.at
-  let began = 0
-  const step = (now) => {
-    began ||= now
-    const share = ms > 0 ? Math.min(1, Math.max(0, (now - began) / ms)) : 1
-    state.at = start + (to - start) * ease(share)
-    if (share < 1) { paint(surface, state); state.frame = requestAnimationFrame(step) } else { state.frame = 0; state.at = to; arrived() }
+/** Send the surface from where it is to `to` (0: the pressed thing, 1: at rest) over `ms`. Resolves true when it arrived. */
+function fly(flight, to, ms, curve) {
+  const at0 = flightAt(flight), { from, rest } = flight
+  for (const animation of flight.motion) animation.cancel()
+  const steps = Math.max(12, Math.min(96, Math.round(ms / 8))), sx0 = from.width / rest.width
+  const outer = [], round = [], inside = [], face = []
+  for (let index = 0; index <= steps; index++) {
+    const offset = index / steps, at = at0 + (to - at0) * curve(offset), home = index === steps && to === 1
+    const sx = home ? 1 : sx0 + (1 - sx0) * at, sy = home ? 1 : Math.max(1e-4, (from.height + (rest.height - from.height) * at) / rest.height)
+    const x = home ? 0 : (from.left - rest.left) * (1 - at), y = home ? 0 : (from.top - rest.top) * (1 - at)
+    const radius = Math.max(0, from.radius + (rest.radius - from.radius) * within(at))
+    outer.push({ offset, transform: home ? 'none' : `translate(${x}px, ${y}px) scale(${sx}, ${sy})` })
+    round.push({ offset, borderRadius: `${radius / sx}px / ${radius / sy}px` })
+    inside.push({ offset, transform: home ? 'none' : `scale(1, ${sx / sy})`, opacity: within((at - 0.12) / 0.45) })
+    // the face rides on the surface's top left corner, as wide as the surface, in its own proportions; it is only seen
+    // near the pressed thing (at < 0.3) and stays where it was then once it has faded out
+    const seen = Math.min(at, 0.3), fx = sx0 + (1 - sx0) * seen
+    face.push({ offset, transform: `translate(${rest.left + (from.left - rest.left) * (1 - seen)}px, ${rest.top + (from.top - rest.top) * (1 - seen)}px) scale(${fx / sx0})`, opacity: within(1 - at / 0.3) })
   }
-  paint(surface, state)
-  state.frame = requestAnimationFrame(step)
+  const timing = { duration: ms, easing: 'linear', fill: 'both' }
+  flight.motion = [flight.outer.animate(outer, timing), flight.outer.animate(round, timing), ...flight.parts.map(part => part.animate(inside, timing)), ...(flight.face ? [flight.face.animate(face, timing)] : [])]
+  flight.at0 = at0; flight.at1 = to; flight.span = ms; flight.curve = curve
+  const lead = flight.motion[0]
+  return lead.finished.then(() => flight.motion[0] === lead, () => false)
 }
 /** Show the real thing again, at once: its face has just been lying exactly over it. */
 function reveal(source) {
   if (!source?.hasAttribute('data-dl-opened')) return
   source.style.transition = 'none'; source.removeAttribute('data-dl-opened'); void source.offsetWidth; source.style.transition = ''
 }
+/** Back where the pressed thing was when it set off. If that has moved meanwhile, the real one glides from there to its place. */
+function land(source, was) {
+  reveal(source)
+  const now = boxOf(source)
+  if (!source || !now || (Math.abs(now.left - was.left) < 1 && Math.abs(now.top - was.top) < 1)) return
+  source.animate([{ translate: `${was.left - now.left}px ${was.top - now.top}px` }, { translate: '0 0' }], { duration: 240 * feel.k, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+}
 const middle = () => ({ left: innerWidth / 2 - 40, top: innerHeight / 2 - 24, width: 80, height: 48, radius: 16 })
+const pressBox = () => press.x !== null && press.y !== null && performance.now() - press.at < 10_000 ? { left: press.x - 22, top: press.y - 22, width: 44, height: 44, radius: 22 } : middle()
+const isOpen = dialog => dialog.open ?? dialog.hasAttribute('open')
+/** Wear the face of the pressed thing and hide the real one: from here on the surface is it. */
+function wear(flight, source, box) {
+  if (!source || !box) return
+  flight.source = source; flight.from = box
+  flight.face = faceOf(source, box)
+  source.setAttribute('data-dl-opened', '')
+}
+/** The dialog keeps its size while it goes back, so what it shows may change inside it without the box jumping first. */
+const keepSize = dialog => { if (!dialog.style.height) { dialog.style.boxSizing = 'border-box'; dialog.style.height = dialog.offsetHeight + 'px' } }
+const letSize = dialog => { dialog.style.boxSizing = dialog.style.height = '' }
 /**
  * Open a <dialog> (or any element with show/showModal/close) out of what was pressed: in the first frame it lies
  * exactly over that thing and wears its face, then it grows into itself. Calling this on a dialog that is closing
@@ -158,60 +204,59 @@ const middle = () => ({ left: innerWidth / 2 - 40, top: innerHeight / 2 - 24, wi
  */
 export function openFrom(dialog, trigger = originOf(), { modal = true } = {}) {
   trackPress()
-  const previous = morphs.get(dialog), turning = !!previous?.closing && (dialog.open ?? dialog.hasAttribute('open'))
-  let state = previous
-  if (!state || !turning) {
-    if (previous) { cancelAnimationFrame(previous.frame); hold(dialog, previous, false); reveal(previous.source) }
-    const source = trigger instanceof HTMLElement && !dialog.contains(trigger) ? trigger : null, box = boxOf(source)
-    // Nothing on screen to come out of (opened by code, or the control has gone): a small round box where the press was.
-    const from = box ?? (press.x !== null && press.y !== null && performance.now() - press.at < 10_000 ? { left: press.x - 22, top: press.y - 22, width: 44, height: 44, radius: 22 } : middle())
-    state = { source: box ? source : null, from, face: null, at: 0, frame: 0, geo: null, closing: null }
-    morphs.set(dialog, state)
-  }
-  state.closing = null
+  let flight = flights.get(dialog)
+  const turning = !!flight?.closing && isOpen(dialog) && flight.motion.length > 0
+  if (flight && !turning) { hold(flight, false); reveal(flight.source); flights.delete(dialog); flight = undefined }
+  if (!turning) letSize(dialog)
   dialog.classList.remove('dl-closing')
-  if (!(dialog.open ?? dialog.hasAttribute('open'))) modal && dialog.showModal ? dialog.showModal() : dialog.show ? dialog.show() : dialog.setAttribute('open', '')
+  if (!isOpen(dialog)) modal && dialog.showModal ? dialog.showModal() : dialog.show ? dialog.show() : dialog.setAttribute('open', '')
   if (still()) { dialog.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 * feel.k, easing: 'ease-out' }); return }   // nothing travels: it fades in where it rests
-  if (!turning) {
-    measure(dialog, state)
-    if (state.source) { state.face = faceOf(state.source, state.from, state.geo.scale); dialog.append(state.face); state.source.setAttribute('data-dl-opened', '') }
-    hold(dialog, state, true)
+  if (!flight) {
+    const source = trigger instanceof HTMLElement && !dialog.contains(trigger) ? trigger : null, box = boxOf(source)
+    flight = flightOf(dialog, box ?? pressBox())
+    wear(flight, source, box)
+    hold(flight, true)
+    flights.set(dialog, flight)
   }
-  const curve = feel.level === 'standard' ? flat : soft, current = state
+  const current = flight, curve = feel.level === 'standard' ? flat : soft
+  current.closing = null
   // The spring, entered a little more gently: the first frames stay near the pressed thing, where the eye is.
-  travel(dialog, current, 1, curve.ms * 1.15 * feel.k, share => curve.at(share ** 1.3), () => hold(dialog, current, false))
+  fly(current, 1, curve.ms * 1.15 * feel.k, share => curve.at(share ** 1.3)).then((arrived) => { if (arrived) { hold(current, false); letSize(dialog) } })
 }
 /**
  * Close what openFrom() opened: it shrinks back until it lies exactly over what it came out of, wearing its face
- * again, and only then is gone. Safe while it is still opening (it turns round from wherever it is). Resolves once
- * it is closed.
+ * again, and only then is gone. Call it before changing what the dialog shows. Safe while it is still opening (it
+ * turns round from wherever it is). Resolves once it is closed.
  */
 export function closeTo(dialog, returnValue) {
-  let state = morphs.get(dialog)
-  if (!state) morphs.set(dialog, state = { source: null, from: middle(), face: null, at: 1, frame: 0, geo: null, closing: null })
-  if (!(dialog.open ?? dialog.hasAttribute('open'))) return Promise.resolve()
-  if (state.closing) return state.closing
-  const current = state
-  const finish = () => {
-    hold(dialog, current, false)
-    dialog.classList.remove('dl-closing'); dialog.close ? dialog.close(returnValue) : dialog.removeAttribute('open')
-    reveal(current.source); current.closing = null; current.at = 0
-  }
+  if (!isOpen(dialog)) return Promise.resolve()
+  let flight = flights.get(dialog)
+  if (flight?.closing) return flight.closing
   dialog.classList.add('dl-closing')
-  if (still()) {
-    current.closing = dialog.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120 * feel.k, easing: 'ease-in', fill: 'forwards' }).finished.then((animation) => { finish(); animation.cancel() }, finish)
-    return current.closing
+  const finish = (current) => {
+    if (current) { hold(current, false); land(current.source, current.from) }
+    flights.delete(dialog)
+    dialog.classList.remove('dl-closing'); dialog.close ? dialog.close(returnValue) : dialog.removeAttribute('open'); letSize(dialog)
   }
-  // The thing it came out of may have moved, or gone; the dialog may have changed its size. Measure again.
-  const flying = current.frame !== 0
-  cancelAnimationFrame(current.frame); current.frame = 0
-  if (!flying) current.at = 1
-  const box = boxOf(current.source)
-  if (box) current.from = box; else { reveal(current.source); current.source = null; current.face?.remove(); current.face = null }
-  measure(dialog, current)
-  if (current.source && !current.face) { current.face = faceOf(current.source, current.from, current.geo.scale); dialog.append(current.face); current.source.setAttribute('data-dl-opened', '') }
-  hold(dialog, current, true)
-  current.closing = new Promise((resolve) => { travel(dialog, current, 0, cssNumber('--dl-exit-t', 260) * 1.35 * feel.k, easeInOut, () => { finish(); resolve() }) })
+  if (still()) {
+    const fading = dialog.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120 * feel.k, easing: 'ease-in', fill: 'forwards' })
+    const done = fading.finished.then(() => { finish(flight); fading.cancel() }, () => finish(flight))
+    if (flight) flight.closing = done
+    return done
+  }
+  if (!flight || flight.motion.length === 0) {
+    // At rest: measured again, since the dialog may have changed its size and the pressed thing may have moved.
+    const source = flight?.source ?? null, box = boxOf(source)
+    if (flight) hold(flight, false)
+    if (source && !box) reveal(source)
+    keepSize(dialog)
+    flight = flightOf(dialog, box ?? flight?.from ?? pressBox())
+    wear(flight, box ? source : null, box)
+    hold(flight, true)
+    flights.set(dialog, flight)
+  }
+  const current = flight
+  current.closing = fly(current, 0, cssNumber('--dl-exit-t', 260) * 1.35 * feel.k, easeInOut).then((arrived) => { if (arrived) finish(current) })
   return current.closing
 }
 /** Wire the usual ways out of a dialog to closeTo(): Esc, a press on the veil, and any [data-dl-close] inside it. */
@@ -223,46 +268,75 @@ export function bindDialog(dialog) {
 
 /* ---------- Light that follows the pointer ---------- */
 /**
- * One listener for the whole page. Each frame it writes the pointer's position into the card or row under it as
- * --dl-mx / --dl-my; the light itself is drawn by CSS. Returns a function that removes it again.
+ * One listener for the whole page. The light is a soft spot drawn once by CSS and then only moved: each frame the
+ * spot under the pointer gets a new transform, which the compositor applies without painting again, and nothing is
+ * written into the card that its contents would inherit (rule ten). Returns a function that removes it again.
  * card: lit, lifted and tilted. row: lit only. group: cards in one group light each other's edges.
- * skip: anything matching this, or inside it, is left alone.
+ * skip: anything matching this, or inside it, is left alone. A table row cannot hold the spot: one lies over it.
  */
 export function pointerLight({ card = '.dl-lift', row = '.dl-row', group = '.dl-light-group', skip = '[data-dl-still]' } = {}) {
-  let generation = 0, lit = null, litGroup = null, queued = 0, pointer = null
-  const boxes = new WeakMap(), targets = `${card}, ${row}`
-  const boxOf = node => { let entry = boxes.get(node); if (!entry || entry.generation !== generation) { entry = { generation, rect: node.getBoundingClientRect() }; boxes.set(node, entry) } return entry.rect }
-  const stale = () => { generation++ }
-  const release = node => { node.classList.remove('dl-tracking', 'dl-lit', 'dl-on'); for (const name of ['--dl-on', '--dl-near', '--dl-rx', '--dl-ry']) node.style.removeProperty(name) }
-  const dim = from => { for (const item of from.querySelectorAll(card)) item.style.removeProperty('--dl-near') }
+  let generation = 0, lit = null, litGroup = null, queued = 0, pointer = null, near = []
+  const boxes = new WeakMap(), spots = new WeakMap(), targets = `${card}, ${row}`
+  const rectOf = node => { let entry = boxes.get(node); if (!entry || entry.generation !== generation) { entry = { generation, rect: node.getBoundingClientRect() }; boxes.set(node, entry) } return entry.rect }
+  const make = (into, name, first = true) => { const box = document.createElement('span'); box.className = name; box.setAttribute('aria-hidden', 'true'); box.append(document.createElement('i')); owned.add(box); if (first) into.prepend(box); else into.append(box); return box }
+  const spotsOf = (node, edge) => {
+    let entry = spots.get(node)
+    if (!entry || entry.glow.parentNode !== node) entry = { glow: make(node, edge ? 'dl-glow dl-glow-card' : 'dl-glow dl-glow-row'), edge: null }
+    if (edge && (!entry.edge || entry.edge.parentNode !== node)) entry.edge = make(node, 'dl-edge')
+    spots.set(node, entry)
+    return entry
+  }
+  const place = (box, x, y) => { const spot = box?.firstElementChild; if (spot) spot.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)` }
+  let tableSpot = null, tableRow = null, tableGeneration = -1, tableAt = { left: 0, top: 0 }
+  function lay(tr, rect) {
+    const holder = tr.closest('dialog') ?? document.body
+    if (!tableSpot) tableSpot = make(holder, 'dl-row-glow', false); else if (tableSpot.parentNode !== holder) holder.append(tableSpot)
+    const frame = tr.closest('table')?.parentElement?.getBoundingClientRect()
+    const left = Math.max(rect.left, frame?.left ?? -Infinity), right = Math.min(rect.right, frame?.right ?? Infinity)
+    Object.assign(tableSpot.style, { left: left + 'px', top: rect.top + 'px', width: Math.max(0, right - left) + 'px', height: rect.height + 'px' })
+    const now = tableSpot.getBoundingClientRect()              // something between may place fixed boxes itself (a blurred dialog does)
+    if (Math.abs(now.left - left) > 0.5 || Math.abs(now.top - rect.top) > 0.5) { tableSpot.style.left = 2 * left - now.left + 'px'; tableSpot.style.top = 2 * rect.top - now.top + 'px' }
+    tableAt = { left, top: rect.top }
+  }
+  const release = node => { node.classList.remove('dl-tracking', 'dl-lit', 'dl-on'); if (!near.includes(node)) node.classList.remove('dl-near'); node.style.transform = '' }
+  const dim = () => { for (const item of near) item.classList.remove('dl-near'); near = [] }
   function paint() {
     queued = 0
     const active = finePointer.matches && !still() && pointer?.target instanceof Element
     let node = active ? pointer.target.closest(targets) : null, around = active ? pointer.target.closest(group) : null
     if (skip && node?.closest(skip)) node = null
     if (skip && around?.closest(skip)) around = null
+    if (node !== lit || around !== litGroup) generation++              // measured again when the pointer reaches something else
+    if (litGroup !== around) { dim(); if (around) { near = [...around.querySelectorAll(card)]; for (const item of near) { spotsOf(item, true); item.classList.add('dl-near') } } }
     if (lit && lit !== node) release(lit)
-    if (litGroup && litGroup !== around) dim(litGroup)
     lit = node; litGroup = around
-    if (around) for (const item of around.querySelectorAll(card)) { const rect = boxOf(item); item.style.setProperty('--dl-mx', (pointer.clientX - rect.left) + 'px'); item.style.setProperty('--dl-my', (pointer.clientY - rect.top) + 'px'); item.style.setProperty('--dl-near', '1') }
+    const tr = node?.tagName === 'TR' ? node : null
+    if (!tr) tableSpot?.classList.remove('dl-on')
+    if (!pointer) return
+    for (const item of near) { const rect = rectOf(item); place(spots.get(item)?.edge, pointer.clientX - rect.left, pointer.clientY - rect.top) }
     if (!node) return
-    const rect = boxOf(node), x = pointer.clientX - rect.left, y = pointer.clientY - rect.top
-    node.style.setProperty('--dl-mx', x + 'px'); node.style.setProperty('--dl-my', y + 'px'); node.style.setProperty('--dl-on', '1')
-    if (!node.matches(card)) {                      // a row; table rows are lit through their cells, in viewport coordinates
-      node.classList.add('dl-on'); node.style.setProperty('--dl-vx', pointer.clientX + 'px'); node.style.setProperty('--dl-vy', pointer.clientY + 'px')
+    const rect = rectOf(node), x = pointer.clientX - rect.left, y = pointer.clientY - rect.top
+    if (tr) {
+      if (tableRow !== tr || tableGeneration !== generation) { lay(tr, rect); tableRow = tr; tableGeneration = generation }
+      place(tableSpot, pointer.clientX - tableAt.left, pointer.clientY - tableAt.top); tableSpot.classList.add('dl-on')
       return
     }
-    node.classList.add('dl-lit'); node.style.setProperty('--dl-near', '1')
-    if (feel.level !== 'rich' || !(feel.tilt > 0)) { node.classList.remove('dl-tracking'); return }
+    const entry = spotsOf(node, node.matches(card))
+    place(entry.glow, x, y)
+    if (!node.matches(card)) { node.classList.add('dl-on'); return }
+    place(entry.edge, x, y)
+    node.classList.add('dl-lit', 'dl-near')
+    if (feel.level !== 'rich' || !(feel.tilt > 0)) { node.classList.remove('dl-tracking'); node.style.transform = ''; return }
     node.classList.add('dl-tracking')
-    node.style.setProperty('--dl-ry', ((x / rect.width - 0.5) * 2 * feel.tilt).toFixed(2) + 'deg')
-    node.style.setProperty('--dl-rx', ((0.5 - y / rect.height) * 2 * feel.tilt).toFixed(2) + 'deg')
+    node.style.transform = `perspective(900px) rotateX(${((0.5 - y / rect.height) * 2 * feel.tilt).toFixed(2)}deg) rotateY(${((x / rect.width - 0.5) * 2 * feel.tilt).toFixed(2)}deg)`
   }
   const move = event => { pointer = event; if (!queued) queued = requestAnimationFrame(paint) }
-  const leave = () => { if (lit) release(lit); if (litGroup) dim(litGroup); lit = litGroup = null }
-  addEventListener('scroll', stale, { passive: true, capture: true }); addEventListener('resize', stale)
+  const leave = () => { if (lit) release(lit); dim(); tableSpot?.classList.remove('dl-on'); lit = litGroup = null }
+  const scrolled = () => { generation++; if (lit || tableSpot?.classList.contains('dl-on')) leave() }
+  const resized = () => { generation++ }
+  addEventListener('scroll', scrolled, { passive: true, capture: true }); addEventListener('resize', resized)
   document.addEventListener('pointermove', move, { passive: true }); document.documentElement.addEventListener('pointerleave', leave)
-  return () => { removeEventListener('scroll', stale, { capture: true }); removeEventListener('resize', stale); document.removeEventListener('pointermove', move); document.documentElement.removeEventListener('pointerleave', leave); leave() }
+  return () => { removeEventListener('scroll', scrolled, { capture: true }); removeEventListener('resize', resized); document.removeEventListener('pointermove', move); document.documentElement.removeEventListener('pointerleave', leave); leave() }
 }
 
 /* ---------- Lists: things move to their new places instead of jumping ---------- */
@@ -409,7 +483,8 @@ const HEAVY = 'iframe, video, audio, canvas, object, embed'
  *
  * How the old place of a removed element is known: the browser reports a change after it happened but before it
  * is painted. In that moment the new elements are hidden and the removed ones put back, which is the page as it
- * was; it is measured, and everything is set right again. Nothing of this is ever painted.
+ * was; it is measured, and everything is set right again. Nothing of this is ever painted. What was removed then
+ * simply stays as itself, out of the flow, where it was, and fades.
  */
 export function continuity(scope = document.body, { self = '', quiet = '', flood = 36 } = {}) {
   const SELF = ['.dl-ghost, .dl-bubble, .dl-toast, .dl-toasts, .dl-drop-veil, dialog, [data-dl-own]', self].filter(Boolean).join(', ')
@@ -442,7 +517,7 @@ export function continuity(scope = document.body, { self = '', quiet = '', flood
       }
     }
     for (const [node, parent] of added) if (!node.isConnected || skip(node, parent)) added.delete(node)
-    for (const [node, at] of removed) if (node.isConnected || !at.parent.isConnected || skip(node, at.parent)) removed.delete(node)
+    for (const [node, at] of removed) if (node.isConnected || node.parentNode || !at.parent.isConnected || skip(node, at.parent)) removed.delete(node)   // still has a parent: put away to come back, not removed
     for (const node of [...added.keys()]) for (let up = node.parentElement; up; up = up.parentElement) if (added.has(up)) { added.delete(node); break }
     if (!added.size && !removed.size && !texts.size) return
     const quietly = still(), k = feel.k
@@ -459,22 +534,19 @@ export function continuity(scope = document.body, { self = '', quiet = '', flood
     for (const [node, at] of [...ghosts].reverse()) at.parent.insertBefore(node, anchorOf(at))
     for (const [node] of ghosts) places.push({ rect: node.getBoundingClientRect(), width: node.offsetWidth, height: node.offsetHeight })
     for (const parent of parents) heights.set(parent, parent.offsetHeight)
-    for (const [node] of ghosts) node.remove()
-    for (const [node, display] of hidden) node.style.display = display
-    // What was removed stays as a picture of itself, out of the flow, exactly where it was, and fades.
+    // What was removed stays as itself where it is now, out of the flow, and fades: the browser has just worked out
+    // how it looks, and a copy would make it do that again (rule ten).
     const pictures = []
-    ghosts.forEach(([node, at], index) => {
+    ghosts.forEach(([ghost, at], index) => {
       const { rect, width, height } = places[index]
-      if (width < 1 || height < 1 || rect.bottom < -80 || rect.top > innerHeight + 80) return
-      const ghost = node.cloneNode(true), fields = node.querySelectorAll('input, textarea, select')
-      ghost.querySelectorAll('input, textarea, select').forEach((field, i) => { const source = fields[i]; if (source) { field.value = source.value; field.checked = source.checked } })
+      if (width < 1 || height < 1 || rect.bottom < -80 || rect.top > innerHeight + 80) { ghost.remove(); return }
       for (const part of [ghost, ...ghost.querySelectorAll('[id], [name], [autofocus], dialog, [popover]')]) { if (part !== ghost && part.matches('dialog, [popover]')) { part.remove(); continue } part.removeAttribute('id'); part.removeAttribute('name'); part.removeAttribute('autofocus') }
       for (const sheet of styles.get(at.parent) ?? []) ghost.append(sheet.cloneNode(true))
       ghost.classList.add('dl-ghost'); ghost.setAttribute('aria-hidden', 'true'); ghost.inert = true
-      Object.assign(ghost.style, { position: 'absolute', left: '0', top: '0', width: width + 'px', height: height + 'px', margin: '0', boxSizing: 'border-box', pointerEvents: 'none' })
-      at.parent.insertBefore(ghost, anchorOf(at))
+      Object.assign(ghost.style, { position: 'absolute', left: '0', top: '0', width: width + 'px', height: height + 'px', margin: '0', boxSizing: 'border-box', pointerEvents: 'none', transition: 'none' })
       pictures.push({ ghost, rect })
     })
+    for (const [node, display] of hidden) node.style.display = display
     const offsets = pictures.map(({ ghost }) => ghost.getBoundingClientRect())
     pictures.forEach(({ ghost, rect }, index) => {
       ghost.style.translate = `${rect.left - offsets[index].left}px ${rect.top - offsets[index].top}px`
@@ -503,7 +575,9 @@ export function continuity(scope = document.body, { self = '', quiet = '', flood
       pulse(element); pulses++
     }
   }
-  const observer = new MutationObserver((records) => {
+  const observer = new MutationObserver((all) => {
+    const moving = [...flying], records = moving.length ? all.filter(record => !moving.some(surface => surface.contains(record.target))) : all   // a surface in flight moves its contents itself
+    if (!records.length) return
     try { settle(records) } catch { /* A nicety must never break the page: the change simply shows as it is. */ }
     observer.takeRecords()                               // what settle() itself put in and took out
   })

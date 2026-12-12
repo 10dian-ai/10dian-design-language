@@ -69,16 +69,16 @@ expect(!(await dialogState()).open, 'an opening can be interrupted')
 await page.locator('#sec-cards .dl-lift').nth(1).focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(700)
 expect((await dialogState()).open, 'Enter opens a focused card'); await page.keyboard.press('Escape'); await page.waitForTimeout(500)
 
-// ---- the light: variables are written, the card rests without a transform ----
+// ---- the light: a spot that only moves; the card rests without a transform ----
 const cards = await page.locator('#sec-cards .cards').evaluate(node => { const r = node.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width } })
 await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(200)
 const top = await page.locator('#sec-cards .cards').evaluate(node => node.getBoundingClientRect().top)
 await page.mouse.move(cards.x + 120, top + 60); await page.waitForTimeout(250)
-const lit = await page.evaluate(() => { const [a, b] = document.querySelectorAll('#sec-cards .dl-lift'); return { mx: a.style.getPropertyValue('--dl-mx'), on: a.style.getPropertyValue('--dl-on'), lit: a.classList.contains('dl-lit'), tracking: a.classList.contains('dl-tracking'), neighbour: b.style.getPropertyValue('--dl-near') } })
+const lit = await page.evaluate(() => { const [a, b] = document.querySelectorAll('#sec-cards .dl-lift'); return { spot: a.querySelector(':scope > .dl-glow > i')?.style.transform ?? '', lean: a.style.transform, lit: a.classList.contains('dl-lit'), tracking: a.classList.contains('dl-tracking'), neighbour: b.classList.contains('dl-near') && !!b.querySelector(':scope > .dl-edge > i')?.style.transform, variables: a.getAttribute('style')?.includes('--dl-') ?? false } })
 if (shots) await page.screenshot({ path: join(process.cwd(), 'shot-cards.png'), clip: { x: 60, y: Math.max(0, top - 90), width: 1160, height: 330 } })
 await page.mouse.move(5, 5); await page.waitForTimeout(900)
-const rest = await page.evaluate(() => { const a = document.querySelector('#sec-cards .dl-lift'); return { transform: getComputedStyle(a).transform, scale: getComputedStyle(a).scale, near: a.style.getPropertyValue('--dl-near') } })
-note('light', { ...lit, rest }); expect(lit.on === '1' && lit.lit && lit.tracking && lit.neighbour === '1' && rest.transform === 'none' && rest.near === '', 'pointer light')
+const rest = await page.evaluate(() => { const a = document.querySelector('#sec-cards .dl-lift'); return { transform: getComputedStyle(a).transform, scale: getComputedStyle(a).scale, near: a.classList.contains('dl-near'), glow: getComputedStyle(a.querySelector(':scope > .dl-glow')).opacity } })
+note('light', { ...lit, rest }); expect(lit.spot.includes('translate') && lit.lean.includes('rotateX') && lit.lit && lit.tracking && lit.neighbour && !lit.variables && rest.transform === 'none' && !rest.near && rest.glow === '0', 'pointer light')
 const frames = () => page.evaluate(() => new Promise(resolve => { const gaps = []; let last = performance.now(); const started = last; (function tick(now) { gaps.push(now - last); last = now; now - started < 1400 ? requestAnimationFrame(tick) : resolve(gaps.slice(2).sort((a, b) => a - b)) })(last) }))
 const pace = gaps => ({ frames: gaps.length, p50: +gaps[Math.floor(gaps.length / 2)].toFixed(1), p95: +gaps[Math.floor(gaps.length * 0.95)].toFixed(1), max: +gaps.at(-1).toFixed(1) })
 const sweeping = frames(); for (let i = 0; i <= 60; i++) { await page.mouse.move(cards.x + 20 + (cards.w - 40) * (i / 60), top + 40 + 50 * Math.sin(i / 6)); await page.waitForTimeout(16) }
@@ -86,14 +86,14 @@ note('frames while sweeping the cards', pace(await sweeping)); await page.mouse.
 const opening = frames(); await page.locator('#sec-cards .dl-lift').first().click(); await page.waitForTimeout(700); await page.keyboard.press('Escape')
 note('frames while a card opens and closes', pace(await opening)); await page.waitForTimeout(500)
 
-// ---- table rows are lit through their cells ----
+// ---- table rows: one spot laid over the row under the pointer ----
 await page.locator('#sec-table tbody tr').nth(1).scrollIntoViewIfNeeded(); await page.waitForTimeout(200)
 const cell = await page.locator('#sec-table tbody tr').nth(1).locator('td').first().boundingBox()
 await page.mouse.move(cell.x + 40, cell.y + cell.height / 2); await page.waitForTimeout(200)
-const table = await page.evaluate(() => { const rows = document.querySelectorAll('#sec-table tbody tr'); return { on: rows[1].classList.contains('dl-on'), image: getComputedStyle(rows[1].cells[0]).backgroundImage.slice(0, 15), other: getComputedStyle(rows[0].cells[0]).backgroundImage } })
+const table = await page.evaluate(() => { const rows = document.querySelectorAll('#sec-table tbody tr'), spot = document.querySelector('.dl-row-glow'), r = rows[1].getBoundingClientRect(), s = spot?.getBoundingClientRect(); return { on: !!spot?.classList.contains('dl-on'), over: !!s && Math.abs(s.top - r.top) < 1 && Math.abs(s.height - r.height) < 1, moving: spot?.firstElementChild?.style.transform ?? '' } })
 if (shots) await page.screenshot({ path: join(process.cwd(), 'shot-table.png'), clip: { x: 100, y: Math.max(0, cell.y - 110), width: 1080, height: 300 } })
 await page.mouse.move(5, 5); await page.waitForTimeout(150)
-note('table row', table); expect(table.on && table.image.startsWith('radial-gradient') && table.other === 'none' && !(await page.evaluate(() => document.querySelector('#sec-table tbody tr.dl-on'))), 'table rows are lit through their cells')
+note('table row', table); expect(table.on && table.over && table.moving.includes('translate') && !(await page.evaluate(() => document.querySelector('.dl-row-glow.dl-on'))), 'table rows are lit by a spot laid over them')
 
 // ---- lists: the change is on screen at once ----
 const names = () => page.locator('#ops .line strong').allTextContents()
@@ -121,7 +121,7 @@ note('glass 0', solid); expect(solid.sheet === 'rgb(252, 251, 254)' && solid.dia
 await set('glass', 50)
 await page.locator('.seg [data-value=lite]').click(); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(200)
 await page.mouse.move(cards.x + 120, top + 60); await page.waitForTimeout(250)
-const lite = await page.evaluate(() => { const a = document.querySelector('#sec-cards .dl-lift'); return { lit: a.classList.contains('dl-lit'), scale: getComputedStyle(a).scale, glow: getComputedStyle(a, '::before').display } })
+const lite = await page.evaluate(() => { const a = document.querySelector('#sec-cards .dl-lift'), glow = a.querySelector(':scope > .dl-glow'); return { lit: a.classList.contains('dl-lit'), scale: getComputedStyle(a).scale, glow: glow ? getComputedStyle(glow).display : 'none' } })
 await page.locator('#sec-cards .dl-lift').first().click(); const instant = await dialogState()
 note('lite', { ...lite, dialogWidthAtOnce: Math.round(instant.w) }); expect(!lite.lit && lite.glow === 'none' && Math.round(instant.w) === 540, 'lite: nothing travels')
 await page.keyboard.press('Escape'); await page.waitForTimeout(40)

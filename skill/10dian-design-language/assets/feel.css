@@ -50,26 +50,32 @@
 @keyframes dl-shake { 20% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
 
 /* ============ Light that follows the pointer ============ */
-/* feel.js writes --dl-mx / --dl-my (pointer position inside the element) and the flags; everything drawn is CSS.
-   Cards (.dl-lift): glow, lit edge, lift, tilt. Dense rows (.dl-row): glow only, because growing a row would press on its
-   neighbours. Cards inside one .dl-light-group light each other's edges. */
+/* A soft spot of light, drawn once and only moved: feel.js puts a .dl-glow (and on cards a .dl-edge) into the element
+   under the pointer and gives the spot inside it (<i>) a new transform each frame, which the compositor applies
+   without painting again (rule ten). Cards (.dl-lift): glow, lit edge, lift, tilt. Dense rows (.dl-row): glow only,
+   because growing a row would press on its neighbours. Cards inside one .dl-light-group light each other's edges. */
 .dl-lift { position: relative; isolation: isolate; background: var(--dl-panel); border: 1px solid var(--dl-border); border-radius: var(--dl-r-3); box-shadow: var(--dl-sheen), 0 12px 26px -20px rgb(85 66 156 / calc(var(--dl-glass) * .6));
   transition: transform calc(var(--dl-spring-t) * var(--dl-k)) var(--dl-spring), scale calc(var(--dl-spring-t) * var(--dl-k)) var(--dl-spring), box-shadow calc(300ms * var(--dl-k)) ease, border-color .16s ease; }
 /* At rest a card has no transform at all, so its text is drawn exactly as it would be without any of this. */
 .dl-lift.dl-lit { scale: var(--dl-lift); z-index: 1; box-shadow: var(--dl-sheen), 0 22px 40px -22px rgb(85 66 156 / 45%), 0 4px 10px -6px rgb(42 34 54 / 12%); }
-.dl-lift.dl-tracking { transform: perspective(900px) rotateX(var(--dl-rx, 0deg)) rotateY(var(--dl-ry, 0deg)); transition: transform 90ms linear, scale calc(var(--dl-spring-t) * var(--dl-k)) var(--dl-spring), box-shadow calc(300ms * var(--dl-k)) ease, border-color .16s ease; }
-.dl-lift::before, .dl-lift::after { content: ''; position: absolute; border-radius: inherit; pointer-events: none; transition: opacity calc(350ms * var(--dl-k)) ease; }
-/* The glow sits between the card's own background and its content (z-index -1 inside the card's own stacking context). */
-.dl-lift::before { inset: 0; z-index: -1; opacity: var(--dl-on, 0); background: radial-gradient(130px circle at var(--dl-mx, 50%) var(--dl-my, 50%), rgb(255 255 255 / calc(var(--dl-glass) * var(--dl-glow) * 1.1)), transparent 68%), radial-gradient(240px circle at var(--dl-mx, 50%) var(--dl-my, 50%), rgb(238 134 172 / calc(var(--dl-glow) * .16)), rgb(116 97 200 / calc(var(--dl-glow) * .10)) 45%, transparent 70%); }
-.dl-lift::after { inset: -1px; padding: 1.5px; opacity: var(--dl-near, 0); background: radial-gradient(190px circle at var(--dl-mx, 50%) var(--dl-my, 50%), rgb(116 97 200 / calc(.25 + var(--dl-glow) * .75)), rgb(238 134 172 / calc(var(--dl-glow) * .55)) 40%, transparent 72%);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+/* The lean is the card's own transform, set by feel.js; a short transition smooths it between pointer events. */
+.dl-lift.dl-tracking { transition: transform 90ms linear, scale calc(var(--dl-spring-t) * var(--dl-k)) var(--dl-spring), box-shadow calc(300ms * var(--dl-k)) ease, border-color .16s ease; }
 .dl-row { position: relative; isolation: isolate; }
-.dl-row::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: var(--dl-on, 0); transition: opacity calc(280ms * var(--dl-k)) ease; background: radial-gradient(300px circle at var(--dl-mx, 50%) var(--dl-my, 50%), rgb(116 97 200 / calc(var(--dl-glow) * .13)), transparent 70%); }
-/* A table row cannot carry a pseudo-element, so its cells draw the light, fixed to the viewport so that it runs unbroken
-   across them. Only the row under the pointer gets it (.dl-on), which keeps scrolling a long table cheap. */
-tr.dl-row { position: static; isolation: auto; } tr.dl-row::before { content: none; }
-tr.dl-row.dl-on > td { background-image: radial-gradient(300px circle at var(--dl-vx, -999px) var(--dl-vy, -999px), rgb(116 97 200 / calc(var(--dl-glow) * .13)), transparent 70%); background-attachment: fixed; }
-:root[data-dl-level=lite] .dl-lift::before, :root[data-dl-level=lite] .dl-lift::after, :root[data-dl-level=lite] .dl-row::before { display: none; }
+tr.dl-row { position: static; isolation: auto; }
+.dl-glow, .dl-edge, .dl-row-glow { position: absolute; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity calc(350ms * var(--dl-k)) ease; }
+.dl-glow > i, .dl-edge > i, .dl-row-glow > i { position: absolute; left: 0; top: 0; border-radius: 50%; pointer-events: none; }
+/* The glow sits between the element's own background and its content (z-index -1 inside its own stacking context). */
+.dl-glow { inset: 0; z-index: -1; border-radius: inherit; }
+.dl-glow-card > i { width: 480px; height: 480px; margin: -240px 0 0 -240px; background: radial-gradient(130px circle at center, rgb(255 255 255 / calc(var(--dl-glass) * var(--dl-glow) * 1.1)), transparent 68%), radial-gradient(240px circle at center, rgb(238 134 172 / calc(var(--dl-glow) * .16)), rgb(116 97 200 / calc(var(--dl-glow) * .10)) 45%, transparent 70%); }
+.dl-glow-row > i, .dl-row-glow > i { width: 600px; height: 600px; margin: -300px 0 0 -300px; background: radial-gradient(300px circle at center, rgb(116 97 200 / calc(var(--dl-glow) * .13)), transparent 70%); }
+/* The lit edge: the same kind of spot, seen only through a ring along the border. */
+.dl-edge { inset: -1px; z-index: 1; padding: 1.5px; border-radius: inherit; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.dl-edge > i { width: 380px; height: 380px; margin: -190px 0 0 -190px; background: radial-gradient(190px circle at center, rgb(116 97 200 / calc(.25 + var(--dl-glow) * .75)), rgb(238 134 172 / calc(var(--dl-glow) * .55)) 40%, transparent 72%); }
+/* A table row cannot hold the spot, so one lies over the row under the pointer. */
+.dl-row-glow { position: fixed; z-index: 1; transition-duration: calc(280ms * var(--dl-k)); }
+:is(.dl-lit, .dl-on) > .dl-glow, .dl-near > .dl-edge, .dl-row-glow.dl-on { opacity: 1; }
+:is(.dl-lit, .dl-on) > .dl-glow > i, .dl-near > .dl-edge > i, .dl-row-glow.dl-on > i { will-change: transform; }
+:root[data-dl-level=lite] :is(.dl-glow, .dl-edge, .dl-row-glow) { display: none; }
 @media (hover: hover) { :root[data-dl-level=lite] .dl-lift:hover { border-color: var(--dl-border-strong); } :root[data-dl-level=lite] .dl-row:hover { background: var(--dl-wash); } }
 /* Anything that opens something when pressed. */
 [data-dl-opens] { cursor: pointer; } [data-dl-opens]:focus-visible { outline: 3px solid rgb(116 97 200 / 45%); outline-offset: 2px; }
