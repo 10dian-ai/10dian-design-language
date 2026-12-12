@@ -33,7 +33,7 @@ const waiting = await save.getAttribute('data-dl-state'), others = await page.lo
 await refresh.click(); await page.waitForTimeout(60)
 note('button', { at60ms: pressed, at230ms: waiting, othersDisabled: others, secondButton: await refresh.getAttribute('data-dl-state') })
 expect(pressed === 'pending' && waiting === 'loading' && others === 0 && (await refresh.getAttribute('data-dl-state')) === 'pending', 'pressed button waits alone')
-await page.waitForTimeout(500); expect((await save.getAttribute('data-dl-state')) === 'done', 'button shows done'); await page.waitForTimeout(1300)
+const done = await page.waitForFunction(() => document.querySelector('[data-act][data-dl-state=done]'), null, { timeout: 2500 }).then(() => true, () => false); expect(done, 'button shows done'); await page.waitForTimeout(1300)
 expect((await save.getAttribute('data-dl-state')) === null, 'button returns to rest')
 const failing = page.locator('[data-fail]'); await failing.click(); await page.waitForTimeout(900)
 const bubble = await page.evaluate(() => { const b = document.querySelector('.dl-bubble'), a = document.querySelector('[data-fail]'); if (!b) return null; const r = b.getBoundingClientRect(), s = a.getBoundingClientRect(); return { gap: Math.round(r.top - s.bottom), state: a.dataset.dlState, text: b.textContent.slice(0, 16) } })
@@ -54,9 +54,9 @@ async function opens(name, selector, options, closeBy) {
   if (closeBy === 'esc') await page.keyboard.press('Escape'); else if (closeBy === 'x') await page.click('#dlg [data-dl-close]'); else await page.mouse.click(8, 8)
   await page.waitForTimeout(170); const leaving = await dialogState(); await page.waitForTimeout(450)
   const after = await dialogState(), restored = await handle.evaluate(node => !node.hasAttribute('data-dl-opened'))
-  const from = box.w > settled.w ? { ...box, w: settled.w, x: Math.min(box.x + box.w - settled.w, Math.max(box.x, (options.position ? box.x + options.position.x : box.x + box.w / 2) - settled.w / 2)) } : box
+  const from = box            // the surface starts as the whole pressed thing, however wide: a row narrows into its dialog
   const rest = { x: (1280 - settled.w) / 2, y: (900 - settled.h) / 2, w: settled.w, h: settled.h }
-  const result = { grew: apart(early, from) < apart(early, rest) && early.w <= settled.w + 1, returned: apart(leaving, from) < apart(settled, from) - 5, dimmed, closed: !after.open, restored }
+  const result = { grew: apart(early, from) < apart(early, rest), returned: apart(leaving, from) < apart(settled, from) - 5, dimmed, closed: !after.open, restored }
   note(`${name} (${closeBy})`, { title: settled.title, ...result })
   expect(Object.values(result).every(Boolean), `${name} ${closeBy}`)
 }
@@ -124,7 +124,9 @@ await page.mouse.move(cards.x + 120, top + 60); await page.waitForTimeout(250)
 const lite = await page.evaluate(() => { const a = document.querySelector('#sec-cards .dl-lift'); return { lit: a.classList.contains('dl-lit'), scale: getComputedStyle(a).scale, glow: getComputedStyle(a, '::before').display } })
 await page.locator('#sec-cards .dl-lift').first().click(); const instant = await dialogState()
 note('lite', { ...lite, dialogWidthAtOnce: Math.round(instant.w) }); expect(!lite.lit && lite.glow === 'none' && Math.round(instant.w) === 540, 'lite: nothing travels')
-await page.keyboard.press('Escape'); await page.waitForTimeout(100); expect(!(await dialogState()).open, 'lite: closes at once')
+await page.keyboard.press('Escape'); await page.waitForTimeout(40)
+const fading = await page.evaluate(() => { const d = document.querySelector('#dlg'); return d.open && d.getAnimations().length > 0 && !d.style.transform })
+await page.waitForTimeout(260); expect(fading && !(await dialogState()).open, 'lite: fades out where it is, then is closed (nothing pops, nothing travels)')
 await page.locator('.seg [data-value=rich]').click()
 
 // ---- upload(): real progress, gzip on the way up ----

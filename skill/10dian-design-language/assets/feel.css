@@ -73,8 +73,10 @@ tr.dl-row.dl-on > td { background-image: radial-gradient(300px circle at var(--d
 @media (hover: hover) { :root[data-dl-level=lite] .dl-lift:hover { border-color: var(--dl-border-strong); } :root[data-dl-level=lite] .dl-row:hover { background: var(--dl-wash); } }
 /* Anything that opens something when pressed. */
 [data-dl-opens] { cursor: pointer; } [data-dl-opens]:focus-visible { outline: 3px solid rgb(116 97 200 / 45%); outline-offset: 2px; }
-/* While its dialog is open, the thing it came out of steps back: it has "become" the dialog. */
-[data-dl-opened] { opacity: .35; }
+/* While its dialog is open the thing it came out of is not there: it has become the dialog, whose first and last
+   frame lie exactly over it wearing its face (.dl-face). It goes and comes back at once, never by a fade. */
+[data-dl-opened] { opacity: 0 !important; transition: none !important; }
+.dl-face { pointer-events: none !important; user-select: none; }
 
 /* ============ Dialog ============ */
 /* A native <dialog>. feel.js makes it grow out of what was pressed and go back there; this is how it looks at rest. */

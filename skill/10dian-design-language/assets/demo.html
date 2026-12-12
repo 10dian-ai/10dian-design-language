@@ -162,8 +162,10 @@ tr.dl-row.dl-on > td { background-image: radial-gradient(300px circle at var(--d
 @media (hover: hover) { :root[data-dl-level=lite] .dl-lift:hover { border-color: var(--dl-border-strong); } :root[data-dl-level=lite] .dl-row:hover { background: var(--dl-wash); } }
 /* Anything that opens something when pressed. */
 [data-dl-opens] { cursor: pointer; } [data-dl-opens]:focus-visible { outline: 3px solid rgb(116 97 200 / 45%); outline-offset: 2px; }
-/* While its dialog is open, the thing it came out of steps back: it has "become" the dialog. */
-[data-dl-opened] { opacity: .35; }
+/* While its dialog is open the thing it came out of is not there: it has become the dialog, whose first and last
+   frame lie exactly over it wearing its face (.dl-face). It goes and comes back at once, never by a fade. */
+[data-dl-opened] { opacity: 0 !important; transition: none !important; }
+.dl-face { pointer-events: none !important; user-select: none; }
 
 /* ============ Dialog ============ */
 /* A native <dialog>. feel.js makes it grow out of what was pressed and go back there; this is how it looks at rest. */
@@ -406,7 +408,7 @@ export function springCurve(duration = 0.42, bounce = 0.18, points = 28) {
   let settle = duration
   for (let t = 0; t < 4; t += 0.002) if (Math.abs(at(t) - 1) > 0.001) settle = t + 0.002
   const stops = Array.from({ length: points + 1 }, (_, i) => i === points ? 1 : +at(settle * i / points).toFixed(4))
-  return { ms: Math.round(settle * 1000), easing: 'linear(' + stops.join(', ') + ')' }
+  return { ms: Math.round(settle * 1000), easing: 'linear(' + stops.join(', ') + ')', at: share => share >= 1 ? 1 : at(settle * Math.max(0, share)) }
 }
 const canLinear = () => typeof CSS !== 'undefined' && CSS.supports('transition-timing-function', 'linear(0, 1)')
 let soft = springCurve(0.42, 0.18), flat = springCurve(0.42, 0), custom = false
@@ -429,12 +431,12 @@ export function spring() {
 }
 
 /* ---------- Where the last press landed ---------- */
-let press = { x: null, y: null, target: null }, tracking = false
+let press = { x: null, y: null, target: null, at: 0 }, tracking = false
 /** Remember where each press lands, so that whatever it opens can grow out of that spot. Installed on first use. */
 export function trackPress() {
   if (tracking || typeof addEventListener !== 'function') return
   tracking = true
-  addEventListener('pointerdown', event => { press = { x: event.clientX, y: event.clientY, target: event.target } }, true)
+  addEventListener('pointerdown', event => { press = { x: event.clientX, y: event.clientY, target: event.target, at: performance.now() } }, true)
   addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') press = { x: null, y: null, target: document.activeElement } }, true)
 }
 /** The control a press belongs to: the button, link or [data-dl-opens] element around whatever was actually hit. */
@@ -443,65 +445,148 @@ export function originOf(target = press.target) {
 }
 
 /* ---------- Opening out of the pressed element, and going back into it ---------- */
+// A container transform, the same on every device. The surface that opens IS the pressed thing in its first frame
+// (its place, its size, its face), grows into the dialog, and on the way back shrinks until it IS the pressed thing
+// again; only then is the real one shown. The surface is solid all the way: it never fades in beside the button or
+// fades out near it. `at` runs from 0 (the pressed thing) to 1 (the dialog) and everything drawn is a function of
+// `at` alone, so the way back is the way out, and turning round half-way needs nothing special. It is drawn here,
+// frame by frame, with no browser easing or transition feature in between, so every browser shows the same thing.
 const morphs = new WeakMap()
-/** One axis of the place to grow from. A trigger larger than the box contributes only the part that was pressed, so nothing has to shrink. */
-function span(start, size, restSize, point) {
-  if (size <= restSize) return [start, size]
-  const middle = Math.min(start + size - restSize / 2, Math.max(start + restSize / 2, point ?? start + size / 2))
-  return [middle - restSize / 2, restSize]
+const within = value => Math.min(1, Math.max(0, value))
+const easeInOut = share => share < 0.5 ? 4 * share ** 3 : 1 - (-2 * share + 2) ** 3 / 2
+function boxOf(node) {
+  const rect = node?.isConnected ? node.getBoundingClientRect() : null
+  if (!rect || rect.width < 2 || rect.height < 2 || rect.bottom < 0 || rect.top > innerHeight) return null
+  return { left: rect.left, top: rect.top, width: rect.width, height: rect.height, radius: parseFloat(getComputedStyle(node).borderTopLeftRadius) || 0 }
 }
-/** The transform that lays a box (resting at `rest`) over the element it came from. Origin is the top left corner. */
-function towards(rest, state) {
-  const node = state.source, rect = node && node.isConnected ? node.getBoundingClientRect() : null
-  if (!rect || (!rect.width && !rect.height)) return `translate(${rest.width * 0.05}px, ${rest.height * 0.05}px) scale(.9)`
-  const [left, width] = span(rect.left, rect.width, rest.width, state.x), [top, height] = span(rect.top, rect.height, rest.height, state.y)
-  return `translate(${left - rest.left}px, ${top - rest.top}px) scale(${Math.max(width / rest.width, 0.04)}, ${Math.max(height / rest.height, 0.04)})`
+const FACE_STYLES = ['backgroundColor', 'backgroundImage', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat', 'backgroundClip', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+  'borderTopStyle', 'borderRightStyle', 'borderBottomStyle', 'borderLeftStyle', 'borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor', 'borderTopLeftRadius', 'borderTopRightRadius',
+  'borderBottomLeftRadius', 'borderBottomRightRadius', 'color', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'textAlign', 'textTransform', 'whiteSpace', 'paddingTop', 'paddingRight',
+  'paddingBottom', 'paddingLeft', 'display', 'flexDirection', 'alignItems', 'justifyContent', 'gap', 'boxShadow']
+/** A picture of `source` to lay over a surface that starts out as it: a copy that carries its own look, scaled so that on screen it is `source` exactly while the surface is scaled by `scale`. */
+function faceOf(source, box, scale) {
+  const look = getComputedStyle(source), part = /^(TR|TD|TH|TBODY|THEAD|TABLE)$/.test(source.tagName)
+  const face = part ? document.createElement('div') : source.cloneNode(true)      // a table row cannot live outside its table: a plain block in its colour
+  for (const name of FACE_STYLES) face.style[name] = look[name]
+  if (part) { face.style.display = 'block'; face.style.backgroundColor = getComputedStyle(source.querySelector('td, th') ?? source).backgroundColor }
+  for (const item of [face, ...face.querySelectorAll('[id], [name], [data-dl-opened], [data-dl-state]')]) for (const name of ['id', 'name', 'data-dl-opened', 'data-dl-state', 'disabled']) item.removeAttribute(name)
+  face.classList.add('dl-face'); face.setAttribute('aria-hidden', 'true'); face.inert = true
+  Object.assign(face.style, { position: 'absolute', left: '0', top: '0', width: box.width + 'px', height: box.height + 'px', margin: '0', boxSizing: 'border-box', transformOrigin: '0 0', transform: `scale(${1 / scale})`, scale: 'none', translate: 'none', transition: 'none', animation: 'none', pointerEvents: 'none', zIndex: '9', opacity: '1' })
+  owned.add(face)
+  return face
 }
+/** Where the surface rests and how its start (lying exactly over `state.from`) differs from that. Leaves it at rest. */
+function measure(surface, state) {
+  const style = surface.style
+  style.transform = style.height = style.borderRadius = ''
+  const rest = surface.getBoundingClientRect(), high = surface.offsetHeight, round = parseFloat(getComputedStyle(surface).borderTopLeftRadius) || 0
+  // One scale for both directions, so nothing inside is ever squeezed: widths match by scale, heights by the box's own height.
+  const scale = Math.min(4, Math.max(0.04, state.from.width / (rest.width || 1))), low = Math.max(1, state.from.height / scale)
+  style.height = low + 'px'                       // the layout decides where a box this low lies (a centred dialog moves down)
+  const start = surface.getBoundingClientRect()
+  style.height = ''
+  state.geo = { x: state.from.left - start.left, y: state.from.top - start.top, scale, low, high, round }
+}
+function paint(surface, state) {
+  const geo = state.geo, at = state.at, back = 1 - at, style = surface.style
+  style.transform = `translate(${geo.x * back}px, ${geo.y * back}px) scale(${geo.scale + (1 - geo.scale) * at})`
+  style.height = Math.max(1, geo.low + (geo.high - geo.low) * at) + 'px'
+  style.borderRadius = Math.max(0, state.from.radius / geo.scale * back + geo.round * at) + 'px'
+  // The pressed thing's face gives way to the content while the surface is still close to it.
+  const content = String(within((at - 0.12) / 0.45)), face = String(within(1 - at / 0.3))
+  for (const part of surface.children) part.style.opacity = part === state.face ? face : content
+}
+/** Get the surface ready to be drawn frame by frame (nothing of its own may ease in between), or let it go again. */
+function hold(surface, state, on) {
+  const style = surface.style
+  Object.assign(style, on ? { transformOrigin: '0 0', overflow: 'hidden', willChange: 'transform, height', transition: 'none' } : { transformOrigin: '', overflow: '', willChange: '', transition: '', transform: '', height: '', borderRadius: '' })
+  if (!on) { state.face?.remove(); state.face = null }
+  for (const part of surface.children) { part.style.transition = on ? 'none' : ''; if (!on) part.style.opacity = '' }
+}
+/** Move `state.at` to 0 or 1 over `ms`, drawing every frame. The first frame drawn is the one it starts from. */
+function travel(surface, state, to, ms, ease, arrived) {
+  cancelAnimationFrame(state.frame)
+  const start = state.at
+  let began = 0
+  const step = (now) => {
+    began ||= now
+    const share = ms > 0 ? Math.min(1, Math.max(0, (now - began) / ms)) : 1
+    state.at = start + (to - start) * ease(share)
+    if (share < 1) { paint(surface, state); state.frame = requestAnimationFrame(step) } else { state.frame = 0; state.at = to; arrived() }
+  }
+  paint(surface, state)
+  state.frame = requestAnimationFrame(step)
+}
+/** Show the real thing again, at once: its face has just been lying exactly over it. */
+function reveal(source) {
+  if (!source?.hasAttribute('data-dl-opened')) return
+  source.style.transition = 'none'; source.removeAttribute('data-dl-opened'); void source.offsetWidth; source.style.transition = ''
+}
+const middle = () => ({ left: innerWidth / 2 - 40, top: innerHeight / 2 - 24, width: 80, height: 48, radius: 16 })
 /**
- * Open a <dialog> (or any element with show/showModal/close) so that it grows out of what was pressed.
+ * Open a <dialog> (or any element with show/showModal/close) out of what was pressed: in the first frame it lies
+ * exactly over that thing and wears its face, then it grows into itself. Calling this on a dialog that is closing
+ * turns it round from where it is.
  * trigger: the element it comes from; by default the control that was last pressed.
- * options.content: the element inside whose contents fade in once the box has taken shape (default: first child).
  * options.modal: showModal() rather than show() (default true).
  */
-export function openFrom(dialog, trigger = originOf(), { content = dialog.firstElementChild, modal = true } = {}) {
+export function openFrom(dialog, trigger = originOf(), { modal = true } = {}) {
   trackPress()
-  const previous = morphs.get(dialog)
-  previous?.motion?.cancel(); previous?.source?.removeAttribute('data-dl-opened')
-  const state = { source: trigger instanceof Element ? trigger : null, x: press.x, y: press.y, content, motion: null, closing: null }
-  morphs.set(dialog, state)
+  const previous = morphs.get(dialog), turning = !!previous?.closing && (dialog.open ?? dialog.hasAttribute('open'))
+  let state = previous
+  if (!state || !turning) {
+    if (previous) { cancelAnimationFrame(previous.frame); hold(dialog, previous, false); reveal(previous.source) }
+    const source = trigger instanceof HTMLElement && !dialog.contains(trigger) ? trigger : null, box = boxOf(source)
+    // Nothing on screen to come out of (opened by code, or the control has gone): a small round box where the press was.
+    const from = box ?? (press.x !== null && press.y !== null && performance.now() - press.at < 10_000 ? { left: press.x - 22, top: press.y - 22, width: 44, height: 44, radius: 22 } : middle())
+    state = { source: box ? source : null, from, face: null, at: 0, frame: 0, geo: null, closing: null }
+    morphs.set(dialog, state)
+  }
+  state.closing = null
   dialog.classList.remove('dl-closing')
-  if (!dialog.open) modal && dialog.showModal ? dialog.showModal() : dialog.show ? dialog.show() : dialog.setAttribute('open', '')
-  if (still()) return
-  state.source?.setAttribute('data-dl-opened', '')
-  const rest = dialog.getBoundingClientRect(), timing = spring()
-  dialog.style.transformOrigin = '0 0'
-  state.motion = dialog.animate([{ transform: towards(rest, state), opacity: 0.6 }, { opacity: 1, offset: 0.25 }, { transform: 'none', opacity: 1 }], timing)
-  content?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.2 }, { opacity: 1, offset: 0.6 }, { opacity: 1 }], { duration: timing.duration, easing: 'linear' })
+  if (!(dialog.open ?? dialog.hasAttribute('open'))) modal && dialog.showModal ? dialog.showModal() : dialog.show ? dialog.show() : dialog.setAttribute('open', '')
+  if (still()) { dialog.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 * feel.k, easing: 'ease-out' }); return }   // nothing travels: it fades in where it rests
+  if (!turning) {
+    measure(dialog, state)
+    if (state.source) { state.face = faceOf(state.source, state.from, state.geo.scale); dialog.append(state.face); state.source.setAttribute('data-dl-opened', '') }
+    hold(dialog, state, true)
+  }
+  const curve = feel.level === 'standard' ? flat : soft, current = state
+  // The spring, entered a little more gently: the first frames stay near the pressed thing, where the eye is.
+  travel(dialog, current, 1, curve.ms * 1.15 * feel.k, share => curve.at(share ** 1.3), () => hold(dialog, current, false))
 }
 /**
- * Close what openFrom() opened: it shrinks back into where it came from. Safe to call while it is still opening; it turns
- * round from wherever it is. Resolves once it is closed.
+ * Close what openFrom() opened: it shrinks back until it lies exactly over what it came out of, wearing its face
+ * again, and only then is gone. Safe while it is still opening (it turns round from wherever it is). Resolves once
+ * it is closed.
  */
 export function closeTo(dialog, returnValue) {
   let state = morphs.get(dialog)
-  if (!state) morphs.set(dialog, state = { source: null })
+  if (!state) morphs.set(dialog, state = { source: null, from: middle(), face: null, at: 1, frame: 0, geo: null, closing: null })
   if (!(dialog.open ?? dialog.hasAttribute('open'))) return Promise.resolve()
   if (state.closing) return state.closing
+  const current = state
   const finish = () => {
-    state.motion?.cancel(); state.motion = null; state.closing = null
+    hold(dialog, current, false)
     dialog.classList.remove('dl-closing'); dialog.close ? dialog.close(returnValue) : dialog.removeAttribute('open')
-    state.source?.removeAttribute('data-dl-opened')
+    reveal(current.source); current.closing = null; current.at = 0
   }
-  if (still()) { finish(); return Promise.resolve() }
-  const style = getComputedStyle(dialog), from = { transform: style.transform, opacity: style.opacity }
-  state.motion?.cancel()                          // now the box is measured where it rests, not where the opening had got to
-  const rest = dialog.getBoundingClientRect(), duration = cssNumber('--dl-exit-t', 260) * feel.k
-  dialog.style.transformOrigin = '0 0'; dialog.classList.add('dl-closing')
-  const motion = state.motion = dialog.animate([from, { opacity: 1, offset: 0.55 }, { transform: towards(rest, state), opacity: 0 }], { duration, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' })
-  const content = state.content
-  content?.animate([{ opacity: getComputedStyle(content).opacity }, { opacity: 0, offset: 0.4 }, { opacity: 0 }], { duration, easing: 'linear', fill: 'forwards' }).finished.then(animation => animation.cancel(), () => {})
-  state.closing = motion.finished.then(() => { if (state.motion === motion) finish() }, () => {})
-  return state.closing
+  dialog.classList.add('dl-closing')
+  if (still()) {
+    current.closing = dialog.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120 * feel.k, easing: 'ease-in', fill: 'forwards' }).finished.then((animation) => { finish(); animation.cancel() }, finish)
+    return current.closing
+  }
+  // The thing it came out of may have moved, or gone; the dialog may have changed its size. Measure again.
+  const flying = current.frame !== 0
+  cancelAnimationFrame(current.frame); current.frame = 0
+  if (!flying) current.at = 1
+  const box = boxOf(current.source)
+  if (box) current.from = box; else { reveal(current.source); current.source = null; current.face?.remove(); current.face = null }
+  measure(dialog, current)
+  if (current.source && !current.face) { current.face = faceOf(current.source, current.from, current.geo.scale); dialog.append(current.face); current.source.setAttribute('data-dl-opened', '') }
+  hold(dialog, current, true)
+  current.closing = new Promise((resolve) => { travel(dialog, current, 0, cssNumber('--dl-exit-t', 260) * 1.35 * feel.k, easeInOut, () => { finish(); resolve() }) })
+  return current.closing
 }
 /** Wire the usual ways out of a dialog to closeTo(): Esc, a press on the veil, and any [data-dl-close] inside it. */
 export function bindDialog(dialog) {
